@@ -43,8 +43,18 @@ for (const [who, file] of [["child", F.BOY], ["man (Tobb)", F.TOBB]]) {
   const meanDist = (pts, c) => pts.reduce((a, p) => a + Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]), 0) / pts.length;
   const res = {};
   for (const s of ["r", "l"]) { const p = P.poseHand(body, s, "fist", T); res[s] = { bends: p.bends, closer: meanDist(tipsOf(s, new Map()), palmOf(s)) - meanDist(tipsOf(s, p.turns), palmOf(s)) }; }
-  let diff = 0; for (const f in res.r.bends) res.r.bends[f].forEach((x, k) => { diff = Math.max(diff, Math.abs(x - res.l.bends[f][k])); });
-  check(who + ": the left fist is the right's mirror (bends within 1.5 degrees)", diff < 1.5, diff.toFixed(2) + " deg");
+  let diff = 0; for (const f in res.r.bends) if (f !== "thumb") res.r.bends[f].forEach((x, k) => { diff = Math.max(diff, Math.abs(x - res.l.bends[f][k])); });
+  check(who + ": the left fist's fingers are the right's mirror (bends within 1.5 degrees)", diff < 1.5, diff.toFixed(2) + " deg");
+  // the thumb lands by a glancing touch on the fingers, so a hair's difference between the figure's two thumbs (half a
+  // degree at rest on the child) moves its joints by several degrees: what must mirror is where its tip ends up, in
+  // each hand's own palm frame
+  const thumbTip = s => { const p = P.poseHand(body, s, "fist", T), sh = p.shape, W = body.skel.world, h = head(W[sh.hand]), F = sh.fingers;
+    const x = (v => { const l = Math.hypot(...v); return v.map(e => e / l); })(head(W[F.index.bones[0]]).map((e, i) => e - h[i])), n = sh.normal;
+    let y = [n[1] * x[2] - n[2] * x[1], n[2] * x[0] - n[0] * x[2], n[0] * x[1] - n[1] * x[0]]; const t1 = head(W[F.thumb.bones[0]]); if (y.reduce((a, e, i) => a + e * (t1[i] - h[i]), 0) < 0) y = y.map(e => -e);
+    const pts = P.fingerSkin(body, s, p.turns).filter(q => q.lead === F.thumb.bones[2]).map(q => q.at), c = [0, 1, 2].map(i => pts.reduce((a, q) => a + q[i], 0) / pts.length - h[i]);
+    const d = (u) => u.reduce((a, e, i) => a + e * c[i], 0); return { at: [d(x), d(y), d(n)], scale: sh.width / 0.08 }; };
+  const tr = thumbTip("r"), tl = thumbTip("l"), td = Math.hypot(tr.at[0] - tl.at[0], tr.at[1] - tl.at[1], tr.at[2] - tl.at[2]);
+  check(who + ": the left fist's thumb tip ends where the right's does, in its own palm (within 4 mm on a grown hand)", td < 0.004 * tr.scale, (td * 1000).toFixed(1) + " mm");
   check(who + ": in a fist both hands' fingertips come toward their own palm (by 2 cm or more)", res.r.closer > 0.02 && res.l.closer > 0.02, "right " + (res.r.closer * 100).toFixed(1) + " cm, left " + (res.l.closer * 100).toFixed(1) + " cm");
 }
 done();

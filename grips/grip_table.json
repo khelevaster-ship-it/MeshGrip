@@ -13,7 +13,7 @@
     "bend": { "from": "resting" }, "source": "lee_jung_2014" },
   { "id": "fist", "label": "Fist", "hands": 1, "stage": 3,
     "shape": "Closed until the fingers meet the palm and each other, or reach their limit. Each finger shares its curl over its joints as its range allows; the thumb closes last, over the fingers.",
-    "bend": { "toward": "limits", "stops": ["palm", "neighbour", "self"] }, "source": "aaos_hendriks_2020 (closes toward the active range, never past the limits); the stops are measured on the figure's own skin" },
+    "bend": { "toward": "limits", "thumb": "contactpose_max_p95", "thumb_base": "contactpose_folded", "stops": ["palm", "neighbour", "self"] }, "source": "limits (the fingers close to their limits, the larger of aaos_hendriks_2020 and contactpose_p95, for a tight fist: Joel 4 Dec, the active range alone left the fist loose); contactpose_p95 (the thumb only as far as the measured grasps bend it, Joel 4 Dec: the textbook 80 degrees stretched the thumb skin); contactpose_thumb_base (the thumb's base folds it over the fingers' knuckles, as far as measured hands fold it; Joel 4 Dec: in a fist the fingertips touch the palm and the thumb bends down over the finger knuckles); the stops are measured on the figure's own skin" },
   { "id": "sword", "label": "Sword", "hands": 1, "stage": 5, "labels": ["Sword", "Axe", "Mace", "Hammer"],
     "reference": ["use/knife", "use/hammer", "use/flashlight", "use/pan"], "source": "contactpose" },
   { "id": "dagger", "label": "Dagger", "hands": 1, "stage": 5, "labels": ["Dagger", "Knife"],

@@ -11,8 +11,10 @@
 >   rest place is unchanged (checked to a millionth).
 > - **The Export facing +X switch is not built in MeshGrip**: MeshTailor already has it, and MeshGrip copies the
 >   file's facing through. The breaks `nofacex` and `facexlossy` go with it.
-> - **The fist closes toward the clinical active range** and stops where the skin meets the palm, another finger, or
->   its own first bone (a fingertip curling round on a thick hand); the thumb's base bone waits for stage 6.
+> - **The fist is tight (Joel, 4 Dec: "the finger tips touch the palm and the thumb bends down over the finger
+>   knuckles")**: the fingers close to their limits and stop where the skin meets the palm, another finger, or their own
+>   first bone; the thumb's base bone folds it across the palm (moved forward from stage 6, measured from ContactPose),
+>   and its last joint stops at 62 degrees, the most real grasps bend it (80, the textbook range, stretched its skin).
 
 ## 1. Summary for the owner
 

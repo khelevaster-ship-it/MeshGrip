@@ -83,6 +83,7 @@
   "lee_jung_2014": "K.-S. Lee and M.-C. Jung, Flexion and Extension Angles of Resting Fingers and Wrist. International Journal of Occupational Safety and Ergonomics 20(1), 91-101, 2014. doi:10.1080/10803548.2014.11077038. Tables 3-7, forearm neutral, shoulder flexion 0 (arm hanging), mean of 20 people measured with motion capture.",
   "aaos_hendriks_2020": "Normal range of motion according to the AAOS (American Academy of Orthopaedic Surgeons), as tabled in the supplementary content of Hendriks et al., Plastic and Reconstructive Surgery Global Open 8(6), 2020 (finger values there from Richard and Parry: median of the right index finger).",
   "contactpose_p95": "The 95th percentile bend over all 50 ContactPose grasps (grips/reference/contactpose.json): real hands round real objects bend this far, which is more than the clinical active range in some joints.",
+  "contactpose_thumb_base": "Where the thumb's first bone points in the palm's frame over all 2,597 ContactPose hands (grips/reference/contactpose.json, thumb_base): the fist folds it as far into the palm (95th percentile, palmar) and as close to the index finger (5th percentile, side) as measured hands go.",
   "contactpose": "ContactPose: A Dataset of Grasps with Object Contact and Hand Pose. S. Brahmbhatt, C. Tang, C. D. Twigg, C. C. Kemp, J. Hays. ECCV 2020. https://contactpose.cc.gatech.edu/ (data: MIT licence, https://github.com/facebookresearch/ContactPose)"
  },
  "recipes": [
@@ -163,13 +164,47 @@
    "stage": 3,
    "shape": "Closed until the fingers meet the palm and each other, or reach their limit. Each finger shares its curl over its joints as its range allows; the thumb closes last, over the fingers.",
    "labels": [],
-   "toward": "limits",
+   "toward": {
+    "thumb": [
+     44.9,
+     62.0
+    ],
+    "index": [
+     80,
+     96.1,
+     84.6
+    ],
+    "middle": [
+     80,
+     101.7,
+     75.9
+    ],
+    "ring": [
+     84.5,
+     105.9,
+     77.6
+    ],
+    "pinky": [
+     90.7,
+     99.1,
+     71.3
+    ]
+   },
    "stops": [
     "palm",
     "neighbour",
     "self"
    ],
-   "source": "limits"
+   "source": "limits",
+   "towardSource": {
+    "fingers": "limits",
+    "thumb": "contactpose_p95"
+   },
+   "thumbBase": [
+    43.1,
+    -11.3
+   ],
+   "thumbBaseSource": "contactpose_thumb_base"
   },
   {
    "id": "sword",

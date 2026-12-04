@@ -35,6 +35,15 @@ def main():
             rec["bend"] = {f: [float(x) for x in pub["resting"][f]] for f in FINGERS}; rec["source"] = pub["resting"]["source"]
         elif b.get("toward") == "limits":
             rec["toward"] = "limits"; rec["stops"] = b["stops"]; rec["source"] = "limits"
+            if b.get("thumb") == "contactpose_max_p95":
+                # the thumb closes only as far as real hands bend it in the measured grasps (the largest 95th percentile)
+                rec["toward"] = {f: list(limits[f]) for f in FINGERS}  # a tight fist: the fingers close to their limits
+                rec["toward"]["thumb"] = [max(g["thumb"]["p95"][i] for g in cp["grasps"].values()) for i in range(2)]
+                rec["towardSource"] = {"fingers": "limits", "thumb": "contactpose_p95"}
+            if b.get("thumb_base") == "contactpose_folded":
+                # the thumb's base folds it across the palm, over the fingers: as far into the palm (palmar) and as close
+                # to the index finger (side) as the measured hands go (their 95th and 5th percentiles)
+                tb = cp["thumb_base"]; rec["thumbBase"] = [tb["p95"][0], tb["p5"][1]]; rec["thumbBaseSource"] = "contactpose_thumb_base"
         if r.get("reference"):
             ref = [cp["grasps"][k] for k in r["reference"]]
             rec["reference"] = {f: [round(sorted(g[f]["median"][i] for g in ref)[len(ref) // 2], 1) for i in range(len(limits[f]))] for f in FINGERS}

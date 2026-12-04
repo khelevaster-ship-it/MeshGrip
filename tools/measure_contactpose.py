@@ -34,6 +34,23 @@ def bends(J):
     return out
 
 
+def thumb_base(J):
+    """where the thumb's first bone (CMC to MCP) points, in the palm's own frame: degrees out of the palm toward the
+    side the fingers curl to (palmar), and degrees away from the index knuckle line toward the thumb's side (side)"""
+    nz = lambda v: [x / math.sqrt(sum(y * y for y in v)) for x in v]
+    dot = lambda a, b: sum(a[i] * b[i] for i in range(3))
+    cross = lambda a, b: [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    x = nz(sub(J[5], J[0])); n = nz(cross(sub(J[5], J[0]), sub(J[17], J[0])))
+    cue = 0
+    for m, t in ((5, 8), (9, 12), (13, 16), (17, 20)):
+        d = sub(J[t], J[m]); cue += dot([d[i] - x[i] * dot(d, x) for i in range(3)], n)
+    if cue < 0: n = [-v for v in n]
+    y = nz(cross(n, x))
+    if dot(sub(J[1], J[0]), y) < 0: y = [-v for v in y]
+    m = nz(sub(J[2], J[1]))
+    return [math.degrees(math.asin(max(-1.0, min(1.0, dot(m, n))))), math.degrees(math.atan2(dot(m, y), dot(m, x)))]
+
+
 def pct(xs, p):
     xs = sorted(xs); k = (len(xs) - 1) * p / 100.0; f = math.floor(k); c = min(f + 1, len(xs) - 1)
     return xs[f] + (xs[c] - xs[f]) * (k - f)
@@ -54,20 +71,22 @@ def fetch(folder):
 def main():
     folder = sys.argv[1]
     if "--fetch" in sys.argv: fetch(folder)
-    groups = {}
+    groups, base = {}, []
     files = sorted(f for f in os.listdir(folder) if f.endswith(".json") and f.startswith("full"))
     for name in files:
         stem = name[:-5].split("_"); intent = stem[1]; obj = "_".join(stem[2:])
         d = json.load(open(os.path.join(folder, name)))
         for h in d["hands"]:
             if not h.get("valid"): continue
-            groups.setdefault((intent, obj), []).append(bends(h["joints"]))
+            groups.setdefault((intent, obj), []).append(bends(h["joints"])); base.append(thumb_base(h["joints"]))
     out = {
         "source": "ContactPose: A Dataset of Grasps with Object Contact and Hand Pose. S. Brahmbhatt, C. Tang, C. D. Twigg, C. C. Kemp, J. Hays. ECCV 2020. https://contactpose.cc.gatech.edu/ (data: MIT licence, https://github.com/facebookresearch/ContactPose)",
         "measure": "bend in degrees between a joint's two bone lines from the 21 measured 3D joints; fingers [MCP, PIP, DIP], thumb [MCP, IP]",
         "files_read": len(files),
         "grasps": {},
     }
+    out["thumb_base"] = {"measure": "the thumb's first bone (CMC to MCP joint) in the palm's frame, degrees: [palmar (out of the palm toward the curl side), side (away from the index knuckle line toward the thumb)], over every hand", "hands": len(base)}
+    out["thumb_base"].update({q: [round(pct([b[i] for b in base], p), 1) for i in range(2)] for q, p in (("p5", 5), ("median", 50), ("p95", 95))})
     for (intent, obj), hands in sorted(groups.items()):
         g = {"hands": len(hands)}
         for f in FINGERS:

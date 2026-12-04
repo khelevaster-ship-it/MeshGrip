@@ -4253,5 +4253,21 @@
     ]
    }
   }
+ },
+ "thumb_base": {
+  "measure": "the thumb's first bone (CMC to MCP joint) in the palm's frame, degrees: [palmar (out of the palm toward the curl side), side (away from the index knuckle line toward the thumb)], over every hand",
+  "hands": 2597,
+  "p5": [
+   13.4,
+   -11.3
+  ],
+  "median": [
+   25.9,
+   4.4
+  ],
+  "p95": [
+   43.1,
+   19.3
+  ]
  }
 }

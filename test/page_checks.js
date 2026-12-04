@@ -89,10 +89,10 @@ function copyPage() {
     await page.click("#poseR"); await page.click("#poseFist");
     await page.waitForFunction(() => window.__meshgrip.pose && window.__meshgrip.pose.r && window.__meshgrip.pose.r.recipe === "fist", null, { timeout: 30000 }).catch(() => {});
     const st = await page.textContent("#poseStatus"), nT = await turnedBones();
-    check("Fist on the right hand turns its 14 finger bones on screen, and the card says so", nT === 14 && /Fist on the right hand/.test(st), nT + " bones; " + st);
+    check("Fist on the right hand turns its 15 thumb and finger bones on screen, and the card says so", nT === 15 && /Fist on the right hand/.test(st), nT + " bones; " + st);
     await page.focus("#view"); await page.keyboard.press("Control+z"); const nU = await turnedBones(), seatU = await page.evaluate(() => window.__meshgrip.prop.seat && window.__meshgrip.prop.seat.side);
     await page.keyboard.press("Control+y"); const nR = await turnedBones();
-    check("Ctrl+Z opens the hand again (the sword stays in it), Ctrl+Y closes it", nU === 0 && seatU === "r" && nR === 14, nU + " then " + nR + ", sword in " + seatU);
+    check("Ctrl+Z opens the hand again (the sword stays in it), Ctrl+Y closes it", nU === 0 && seatU === "r" && nR === 15, nU + " then " + nR + ", sword in " + seatU);
     // the zip: the figure with nothing added (Unreal makes a hung prop into bones), the prop alone, where to attach it
     const z = await page.evaluate(async () => { const { files, json } = await window.__meshgripApi.exportFiles(); const b64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); };
       const out = { names: Object.keys(files), json }; for (const n of out.names) { const k = (n.match(/_(gripped|seated|with_prop)\.glb$/) || [])[1]; if (k) out[k] = b64(files[n]); } return out; });
@@ -111,7 +111,7 @@ function copyPage() {
     const canResume = await page.isVisible("#resume");
     if (canResume) { await page.click("#resume"); await page.waitForFunction(() => window.__meshgrip.prop && window.__meshgrip.figure && window.__meshgrip.figure.done, null, { timeout: 60000 }); }
     check("kept in this browser: after a reload, Continue brings back the figure and the prop in its hand", canResume && await page.evaluate(() => !!(window.__meshgrip.prop && window.__meshgrip.prop.seat && window.__meshgrip.prop.seat.side === "r")));
-    check("kept in this browser: the right hand comes back as a fist", canResume && await page.evaluate(() => !!(window.__meshgrip.pose && window.__meshgrip.pose.r && window.__meshgrip.pose.r.recipe === "fist")) && (await turnedBones()) === 14);
+    check("kept in this browser: the right hand comes back as a fist", canResume && await page.evaluate(() => !!(window.__meshgrip.pose && window.__meshgrip.pose.r && window.__meshgrip.pose.r.recipe === "fist")) && (await turnedBones()) === 15);
     // view controls (MeshTailor's), with Pin a note on as well
     const az0 = await page.evaluate(() => window.__meshgrip.orbit.az), box = await page.$eval("#view", e => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
     const rightDrag = async () => { await page.mouse.move(box.x, box.y); await page.mouse.down({ button: "right" }); await page.mouse.move(box.x + 120, box.y, { steps: 6 }); await page.mouse.up({ button: "right" }); };

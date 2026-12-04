@@ -48,5 +48,14 @@ Also found:
    viewer. That is MeshTailor's to improve (its body's finger weights); MeshGrip never re-skins.
 10. **The thumb's bend direction cannot be read from the palm's normal**: the thumb lies beside the palm, not over
     it. It is read from the hand instead: bending forward brings the tip toward the middle finger's knuckle. The thumb's
-    base bone (`thumb_01`, the swing across the palm) is not turned in the empty-hand shapes; it comes with the thumb's
-    path in stage 6.
+    base bone (`thumb_01`, the swing across the palm) is turned only in the fist (finding 11); the rest of its path is
+    stage 6.
+11. **The fist's thumb (4 Dec).** With its last joint at 80 degrees (the textbook range) the thumb's skin stretched by
+    half across the joint, up to four times in spots, and looked longer; real grasps never bend it past 62 (ContactPose),
+    so the fist stops there. A fist also needs the thumb's base turned: on this body the thumb's first bone points 43
+    degrees out to the side at rest, where measured hands go at most 19. The fist keeps the palmar angle measured hands
+    reach (43 degrees, their 95th percentile) and turns the base across until the thumb's bending plane passes over the
+    middle bones of the closed index and middle fingers; the thumb then bends down until it touches them (2 to 3 mm on
+    both test figures). The figure's two thumbs differ by half a degree at rest, and the thumb lands by a glancing touch,
+    so the left and right thumbs' joint angles can differ by several degrees; where the tip ends, in each hand's own
+    palm, matches within 3 mm.

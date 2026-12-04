@@ -11,6 +11,7 @@ const BREAKS = {
   bigstep: "10-degree steps with no halving (the skin is passed through)", nolimit: "the joints have no limits",
   keytwist: "a twist bone keyed", keyhelper: "a helper bone keyed", keymove: "a translation key", bakepose: "the pose baked into the rest",
   clipframe: "the clip's turns applied in the wrong frame", jsonstale: "grip.json does not match the clip", skin4: "only four weights used for contact",
+  nothumbbase: "the fist's thumb base is not folded",
 };
 module.exports = { BREAKS };
 if (require.main !== module) return;
@@ -58,6 +59,14 @@ for (const [who, file] of [["child", F.BOY], ["man (Tobb)", F.TOBB]]) {
   check(who + ": the fist closes every finger at least two-thirds of its range", ["index", "middle", "ring", "pinky"].every(f => fist.bends[f][0] > 50 && fist.bends[f][1] > 55), JSON.stringify(fist.bends).slice(0, 120));
   const xf = crossings(body, "r", fist);
   check(who + ": in the fist no skin passes through the palm, a finger or its own finger (replayed in small steps)", xf.length === 0, xf.length + " crossings " + JSON.stringify(xf.slice(0, 2)));
+  // the fist's thumb folds over the fingers (Joel, 4 Dec): its first bone turned across the palm, no further out to the
+  // side than measured hands go, and the thumb's tip lies on the middle bones of the index and middle fingers
+  { const sh = fist.shape, sk = P.fingerSkin(body, "r", fist.turns), Fi = sh.fingers, at = b => sk.filter(x => x.lead === b).map(x => x.at);
+    const mid = at(Fi.index.bones[1]).concat(at(Fi.middle.bones[1])), tip = at(Fi.thumb.bones[2]); let gap = Infinity;
+    for (const a of tip) for (const b of mid) gap = Math.min(gap, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
+    const tb = fist.thumbBase, cp = require("../grips/reference/contactpose.json").thumb_base;
+    check(who + ": the fist's thumb base folds it across the palm, within the measured hands' side angle (" + cp.p95[1] + " degrees)", tb && tb.to[1] <= cp.p95[1] + 0.01 && tb.to[0] <= cp.p95[0] + 0.01, tb ? JSON.stringify(tb.to.map(x => +x.toFixed(1))) : "not folded");
+    check(who + ": the fist's thumb tip lies on the index and middle fingers' middle bones (within 6 mm on a grown hand)", gap < 0.006 * sh.width / 0.08, (gap * 1000).toFixed(1) + " mm"); }
   check(who + ": the fist takes under 2 seconds", ms < 2000, ms + " ms");
   // the skin used for contact is skinned with all eight weights: checked against a plain sum written here
   { const M = H.poseWorlds(body.skel, P.turnsArray(body.skel, fist.turns)).map((w, i) => G.mul(w, body.skel.ibm[i])); let worst = 0;

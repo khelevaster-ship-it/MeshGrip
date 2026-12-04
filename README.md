@@ -36,8 +36,10 @@ Now (stages 1 to 3):
 - **Hand shapes:** pick a hand and press **Open**, **Relaxed** or **Fist** (Ctrl+Z undoes). The numbers come from
   measured hands, each with its source in `grips/`: the resting hand from a motion-capture study of 20 people, the
   joint ranges from the clinical tables, and, for the grips to come, 2,306 measured grasps from
-  [ContactPose](https://contactpose.cc.gatech.edu/). A fist closes until the skin meets the palm, another finger or the
-  fingertip meets its own finger, measured on the skin with all eight weights.
+  [ContactPose](https://contactpose.cc.gatech.edu/). A fist is tight: the fingers close to their limits until the skin meets
+  the palm, another finger or the fingertip meets its own finger (measured on the skin with all eight weights); then the
+  thumb's base folds it across the palm, as far as measured hands fold it, and the thumb bends down onto the middle bones
+  of the index and middle fingers, its last joint no further than real grasps bend it (62 degrees).
 - **Export** gives a zip: your figure's own file, with nothing added to its skeleton, and the hand shape as a clip named
   `grip` (rotation keys on the finger bones only); the prop on its own, with its origin at the grip; where to put a
   socket on the hand bone (`grip.json` and the README); and the figure with the prop hung on its hand, for Blender and
@@ -59,8 +61,8 @@ Every feature has automatic checks, and each check is proven by breaking its fea
 | Skinning with all eight weights matches an independent reference (numpy, `tools/skin_ref.py`) | `node test/skin_checks.js` | 3 pass; 3 breaks each fail |
 | The files shared with MeshTailor and MeshShears are the same, byte for byte | `node test/shared_checks.js` | 3 pass; 1 break fails |
 | Export: the figure's file copied through, the prop added on the hand bone, unskinned and separate | `node test/export_checks.js` | 27 pass; 6 breaks each fail |
-| The grip table: every number has a source, no recipe passes a limit, the left hand mirrors the right, the fingers take the bends asked for | `node test/table_checks.js` | 16 pass; 3 breaks each fail |
-| Hand shapes: the fist stops at the palm, other fingers and its own finger, and no skin passes through (replayed in small steps); limits; speed; the clip (main finger bones only, rotation only, rest untouched, played back it matches the page within 0.1 mm), grip.json | `node test/pose_checks.js` | 32 pass; 12 breaks each fail |
+| The grip table: every number has a source, no recipe passes a limit, the left hand mirrors the right, the fingers take the bends asked for | `node test/table_checks.js` | 18 pass; 3 breaks each fail |
+| Hand shapes: the fist stops at the palm, other fingers and its own finger, and no skin passes through (replayed in small steps); limits; speed; the clip (main finger bones only, rotation only, rest untouched, played back it matches the page within 0.1 mm), grip.json | `node test/pose_checks.js` | 36 pass; 13 breaks each fail |
 | The page (from disk): the test model, the card, the lit hands, picking up the prop and putting it in a hand, Fist and its undo, the export zip (figure untouched, the prop on a socket lands where it is in the hand), kept in the browser, refusals, the view controls with pin notes on, the phone layout | `node test/page_checks.js` | 30 pass; 17 breaks each fail |
 | Blender opens the export with the prop riding the hand, and plays the grip clip | `python3 -I test/roundtrip_blender.py` | 8 pass; 3 breaks fail |
 
@@ -70,7 +72,7 @@ The page checks run in Chromium through Playwright (`npm i playwright`).
 
 - The figure is one `.glb` with its skin (not `.gltf` with side files, not Draco-packed), because the export copies it through.
 - The prop goes in the hand as it stands (its handle's centre on the palm): turning it the right way comes in stage 5,
-  and the fingers closing on it in stage 6. Fist closes on the hand alone.
+  and the fingers closing on it in stage 6. Fist closes on the hand alone (no prop in it).
 - On the MakeHuman body the finger skin creases at a full fist (the body's weights; docs/findings.md 9).
 - The game skeleton only. Other skeletons are refused with the repair: put the figure on a MakeHuman body in MeshTailor.
 - A mitten hand is found and named, but not fixed here: that is MeshTailor's job.
