@@ -73,7 +73,9 @@
      "hammer"
     ],
     "end": "thumb",
-    "why": "a hammer handle, held for use: its line across the palm and where the hand holds it"
+    "why": "a hammer handle, held for use: its line across the palm and where the hand holds it",
+    "fist": true,
+    "roll": "edge"
    },
    "bend": {
     "toward": "limits",
@@ -107,7 +109,9 @@
      "knife"
     ],
     "end": "thumb",
-    "why": "a knife, held for use"
+    "why": "a knife, held for use",
+    "fist": true,
+    "roll": "edge"
    },
    "bend": {
     "toward": "limits",
@@ -180,7 +184,8 @@
     ],
     "end": "thumb",
     "carry": true,
-    "why": "carried in one hand round the shaft like a handle (the owner, 4 Dec: one hand to carry, two to use); the two-hand use grip is stage 8"
+    "why": "carried in one hand round the shaft like a handle (the owner, 4 Dec: one hand to carry, two to use); the two-hand use grip is stage 8",
+    "fist": true
    },
    "bend": {
     "toward": "limits",
@@ -232,7 +237,7 @@
      "why": "the index finger lies straight along the side of the frame, off the trigger"
     }
    },
-   "shape": "Grip in the palm, the middle, ring and little fingers round it; the index finger straight along the frame; the thumb high on the other side, not folded over the fingers."
+   "shape": "Grip deep in the palm, the middle, ring and little fingers round it below the trigger guard; the index finger straight along the frame; the thumb high on the other side, not folded over the fingers."
   },
   {
    "id": "shield",

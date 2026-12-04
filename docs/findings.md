@@ -150,3 +150,24 @@ Also found:
     stopped. The card says so plainly ("stopped by another part of the prop"). Left for stage 9's failure sweep.
 19. **Speed.** A clean hold is one try (0.5 to 3 s in node on the test props); a repair adds a try for each step,
     at most five; the test sword takes two (7 s on the man). The shield is measured on its faces near the hand only.
+20. **A tight fist on every handle (the owner's review of stage 7, with photos of his own grip).** The sword sat out on
+    the fingertips, not in the palm, its handle slanted and the thumb lying along it. Two causes: (a) the depth was taken
+    on every point of the prop, so the test sword's pommel (4 cm across, the grip 3.2 cm) met the palm first and held the
+    handle 17 mm out; (b) the line across the palm was the median of measured hammer grasps (31 degrees), which slants a
+    short grip into its own cross. Now a handle held in a fist (sword, knife, spear; not the shield, whose strap handle seated so put the ring fingertip 3.9 mm into the plate) is seated at the tight end of
+    the measured range (its 5th percentile) with its depth taken on the handle alone, and the handle is then turned
+    square to the closed middle finger (the fingers stack straight round it, as in the photos). A blade (sword, dagger)
+    is also turned about its handle so its cross and edges run along the forearm (the owner's drawing; 0 degrees on
+    both bodies). The thumb is no longer swept across until it touches: its first bone is set to the clear pose (no skin
+    in the prop, the palm or the fingers) that puts its tip nearest the closed index finger's middle bone, its two
+    joints part bent, then they close as before. On the man this first found nothing near: every pose near the index
+    put the thumb's middle bone 2 to 6 mm into the handle. The cause was his rig's resting twist of the thumb: a real
+    thumb turns on its own length as it opposes (Kapandji), and once the search may turn it up to 60 degrees either way
+    the man's thumb tip comes to 9 mm from the index on a plain 32 mm handle (was 42), the boy's to 14. On the man the
+    sword's four middle joints now bend 57 to 79 degrees (were 9 to 68); a 6 cm dagger handle now covers about three
+    fingers, so the ring finger may be named as past its end too. **Still open:** on the test sword itself the man's
+    thumb still stops about 5 cm short beside the cross (the hand sits right under it, and any pose over the index puts
+    the thumb 2 to 5 mm into the grip there or 4 to 10 mm into the index finger), and the boy's about 3 cm; the owner's
+    mallet (its handle thickens toward the head: the index lies along it); and the pistol notes (the middle finger runs
+    under the trigger guard instead of round the grip; the thumb should go round the far side below the slide; a second
+    hold with the finger on the trigger).

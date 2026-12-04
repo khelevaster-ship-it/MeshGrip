@@ -241,7 +241,7 @@
     const r = S.figure.report, rep = r.hands[side], W = r.skel.world, at = j => [W[j][12], W[j][13], W[j][14]], sh = PoseCore.handShape(r, side);
     if (!rep.palmSkin) rep.palmSkin = PropCore.palmSkinOf(r.meshes, rep.hand, m => (m.lead || (m.lead = HandCore.leadBones(m))).lead);
     const el = r.skel.names.indexOf(side === "r" ? "lowerarm_r" : "lowerarm_l");
-    return { wrist: at(rep.hand), elbow: el >= 0 ? at(el) : null, indexTip: rep.tips.index ? rep.tips.index.at : null, index: at(rep.chains.index[0]), middle: at(rep.chains.middle[0]), pinky: at(rep.chains.pinky[0]), normal: sh.normal, palmSkin: rep.palmSkin, side };
+    return { wrist: at(rep.hand), elbow: el >= 0 ? at(el) : null, indexTip: rep.tips.index ? rep.tips.index.at : null, middleTip: rep.tips.middle ? rep.tips.middle.at : null, index: at(rep.chains.index[0]), middle: at(rep.chains.middle[0]), pinky: at(rep.chains.pinky[0]), normal: sh.normal, palmSkin: rep.palmSkin, side };
   }
   // put the prop in a hand. With a recipe (stage 5): turned so its handle lies on the measured line across the palm,
   // working end out past the index side, the hand at the handle, resting on the palm's skin. With none: its handle's

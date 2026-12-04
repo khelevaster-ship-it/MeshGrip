@@ -29,7 +29,8 @@
     for (const f of WRAP.concat(["thumb"])) {
       if (set[f]) continue;
       const kept = recipe.out && recipe.out[f];
-      if (!pose.fit.touch[f]) out.miss.push(f);
+      // (a thumb folded over the fingers that hold the handle, as in a fist, holds too: it rests on them, not on the handle)
+      if (!pose.fit.touch[f] && !(f === "thumb" && recipe.thumbBase && pose.stops.thumb.includes("touch") && WRAP.some(g => pose.fit.touch[g]))) out.miss.push(f);
       else if (f !== "thumb" && !kept && pose.stops[f][0] === "touch" && pose.bends[f][0] - pose.rest[f][0] < 3 && pose.bends[f][1] - pose.rest[f][1] < 15) out.blocked.push(f);
     }
     out.score = 3 * out.blocked.length + 2 * out.miss.length + (out.deep > 0.0005 ? 2 : 0);

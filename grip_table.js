@@ -274,7 +274,7 @@
    "thumbOpen": 13.4,
    "thumbOpenSource": "contactpose_thumb_base",
    "seat": {
-    "slant": 30.819,
+    "slant": 14.495,
     "tilt": 3.555,
     "where": [
      -0.143,
@@ -296,7 +296,12 @@
     "slantRange": [
      14.495,
      42.645
-    ]
+    ],
+    "roll": "edge",
+    "fist": true,
+    "slantMedian": 30.819,
+    "slantSource": "contactpose_seat_p5",
+    "depthOn": "handle"
    },
    "reference": {
     "thumb": [
@@ -388,7 +393,7 @@
    "thumbOpen": 13.4,
    "thumbOpenSource": "contactpose_thumb_base",
    "seat": {
-    "slant": 38.673,
+    "slant": 27.479,
     "tilt": 13.999,
     "where": [
      -0.198,
@@ -410,7 +415,12 @@
     "slantRange": [
      27.479,
      53.828
-    ]
+    ],
+    "roll": "edge",
+    "fist": true,
+    "slantMedian": 38.673,
+    "slantSource": "contactpose_seat_p5",
+    "depthOn": "handle"
    },
    "reference": {
     "thumb": [
@@ -616,7 +626,7 @@
    "thumbOpen": 13.4,
    "thumbOpenSource": "contactpose_thumb_base",
    "seat": {
-    "slant": 30.819,
+    "slant": 14.495,
     "tilt": 3.555,
     "where": [
      -0.143,
@@ -638,7 +648,11 @@
     "slantRange": [
      14.495,
      42.645
-    ]
+    ],
+    "fist": true,
+    "slantMedian": 30.819,
+    "slantSource": "contactpose_seat_p5",
+    "depthOn": "handle"
    },
    "reference": {
     "thumb": [
@@ -676,7 +690,7 @@
    "label": "Pistol",
    "hands": 1,
    "stage": 7,
-   "shape": "Grip in the palm, the middle, ring and little fingers round it; the index finger straight along the frame; the thumb high on the other side, not folded over the fingers.",
+   "shape": "Grip deep in the palm, the middle, ring and little fingers round it below the trigger guard; the index finger straight along the frame; the thumb high on the other side, not folded over the fingers.",
    "labels": [
     "Pistol"
    ],

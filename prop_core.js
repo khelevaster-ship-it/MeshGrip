@@ -7,7 +7,7 @@
 //   handleAt(P, point, handLen)       the handle around a clicked point (the one-click repair)
 //   seat(hand, P, handleIdx, recipe, opts)  { M (4x4, column-major, moves the prop's world points), report }
 //     opts: { faces (index triples, to fill long faces in), roll and slide (the automatic repairs), clicked }
-// MESHGRIP_BREAK names: seataxis seatflip seatdepth guessend alwayssure nosize guardclear shieldcurl pistolroll facefill
+// MESHGRIP_BREAK names: seataxis seatflip seatdepth guessend alwayssure nosize guardclear shieldcurl pistolroll facefill loosefist edgeroll
 (function propCoreSource(root) {
   "use strict";
   const BRK = (typeof process !== "undefined" && process.env && process.env.MESHGRIP_BREAK) || (root && root.MESHGRIP_BREAK) || "";
@@ -136,7 +136,18 @@
     report.scale = s;
     // turn: the handle's line onto the recipe's line in the palm (slant from across toward the fingers, tilt out of the
     // palm), working end toward the index side; a cup may face either way, so it keeps the nearer one
-    let sl = sr.slant * DEG; const tl = sr.tilt * DEG;
+    // a tight fist (sword, knife, spear, shield): the handle square to the fingers, depth on the handle alone (break loosefist:
+    // the median measured slant, every point)
+    const loose = BRK === "loosefist" && sr.fist;
+    let sl = (loose ? sr.slantMedian : sr.slant) * DEG; const tl = sr.tilt * DEG;
+    // a fist round a handle, as in the owner's photos: the handle square to the fingers (to the middle finger as it rests,
+    // seen on the palm), so they stack round it and do not curl up it into a guard; without the finger's tip given, the
+    // tight end of the measured range
+    if (sr.fist && !loose && hand.middleTip) {
+      const aim = sub(hand.middleTip, hand.middle), fl = nz(sub(aim, mul(F.n, dot(aim, F.n)))); let best = null;
+      for (let a = -40; a <= 45; a += 1) { const r = a * DEG, Dv = add(mul(F.a, Math.cos(r)), mul(F.f, Math.sin(r))), e = Math.abs(dot(nz(Dv), fl)); if (!best || e < best.e) best = { e, a }; }
+      sl = best.a * DEG; report.slant = best.a;
+    }
     // a pistol: of the slants measured hands hold a handle at (5th to 95th percentile), the one that lets the frame lie
     // along the index finger (the frame's angle to the grip is the pistol's own)
     if (sr.roll === "index" && sr.slantRange && hand.indexTip && BRK !== "pistolroll") {
@@ -188,6 +199,20 @@
         // other way, the handle is taken end for end
         if (!centred && dot(ap(R, sub(o, mul(ax, dot(o, ax)))), arm) < 0) { D = mul(D, -1); R = turnOnto(pr.d, D); deg = angleAbout(ap(R, side), want); turnAbout(deg); }
         report.rule = { roll: "forearm", centred, deg, radius };
+      } else if (sr.roll === "edge" && BRK !== "edgeroll") {
+        // a blade (a sword's, a knife's) or a hammer's head: the parts off the handle are wide one way across the handle's
+        // line (the blade's edges, the cross; the head's two faces). That way lies along the forearm, as a sword is held
+        // with its edges in line with the arm (the owner's review of stage 7). Parts about as wide both ways (round) are
+        // left to the automatic repair's turn
+        const inH = new Set(idx), [e1, e2] = across(pr.d); let sxx = 0, sxy = 0, syy = 0, k = 0;
+        for (let i = 0; i < n; i++) { if (inH.has(i)) continue; const q = sub(pt(P, i), pr.c), x = dot(q, e1), y = dot(q, e2); sxx += x * x; sxy += x * y; syy += y * y; k++; }
+        const th = 0.5 * Math.atan2(2 * sxy, sxx - syy), wide = add(mul(e1, Math.cos(th)), mul(e2, Math.sin(th))), tr = sxx + syy, det = sxx * syy - sxy * sxy;
+        const l1 = tr / 2 + Math.sqrt(Math.max(0, tr * tr / 4 - det)), l2 = tr / 2 - Math.sqrt(Math.max(0, tr * tr / 4 - det)), aspect = Math.sqrt(l1 / Math.max(l2, 1e-12));
+        if (k >= 8 && aspect > 1.3) {
+          const arm = hand.elbow ? nz(sub(hand.elbow, hand.wrist)) : mul(F.f, -1);
+          let deg = angleAbout(ap(R, wide), arm); if (deg > 90) deg -= 180; if (deg < -90) deg += 180; turnAbout(deg);
+          report.rule = { roll: "edge", deg, aspect };
+        }
       }
     }
     if (opts.roll) turnAbout(opts.roll);
@@ -215,7 +240,7 @@
     // (a shield's plate lies behind the hand: only its handle is pushed to the palm)
     // (with the prop's faces given, faces longer than 5 mm are filled in with points: a low-poly handle has its points
     // only at its two ends, which can both lie past the palm; break facefill: the points alone)
-    const near = []; { const f = placed(0), from = sr.depthOn === "handle" ? idx : null, m = from ? from.length : n, inFrom = from ? new Set(from) : null;
+    const near = []; { const f = placed(0), from = sr.depthOn === "handle" && !(loose && !sr.roll) ? idx : null, m = from ? from.length : n, inFrom = from ? new Set(from) : null;
       for (let k = 0; k < m; k++) { const i = from ? from[k] : k, p = pt(P, i); if (len(sub(f(p), F.centre)) < 1.2 * F.L) near.push(p); }
       const T = opts.faces; if (T && BRK !== "facefill") for (let k = 0; k + 2 < T.length; k += 3) {
         const a = T[k], b = T[k + 1], c = T[k + 2]; if (inFrom && !(inFrom.has(a) && inFrom.has(b) && inFrom.has(c))) continue;

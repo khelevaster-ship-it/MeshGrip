@@ -63,6 +63,13 @@ def main():
             rec["seat"]["slantRange"] = [round(min(o["slant"]["p5"] for o in objs), 3), round(max(o["slant"]["p95"] for o in objs), 3)]
             for k in ("roll", "guard", "depthOn"):
                 if k in ss: rec["seat"][k] = ss[k]
+            if ss.get("fist"):
+                # a handle held in a tight fist: all four fingers stacked round it, the handle deep in the palm. The line
+                # across the palm is the tight end of the measured range (its p5), not the median; the depth is taken on
+                # the handle alone, so a pommel or guard wider than the handle does not hold it out on the fingertips
+                rec["seat"]["fist"] = True; rec["seat"]["slantMedian"] = rec["seat"]["slant"]
+                rec["seat"]["slant"] = rec["seat"]["slantRange"][0]; rec["seat"]["slantSource"] = "contactpose_seat_p5"
+                rec["seat"]["depthOn"] = "handle"
         if r.get("out"):
             # fingers kept out of the wrap (the pistol's index): each with its own source
             for f, o in r["out"].items():

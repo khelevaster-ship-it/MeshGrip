@@ -9,6 +9,10 @@ const BREAKS = {
   shieldcurl: "the shield is not turned onto the forearm (its back stands across the arm)", norepair: "no automatic repair is tried (a guard keeps the index finger straight)",
   thumbinside: "a thick handle's thumb starts inside the handle and stays there", missquiet: "a finger that missed is not named", facefill: "a low-poly handle's long faces are not filled in (it never meets the palm)",
   bigfaces: "a face far bigger than the grid's cells is kept whole (the grid cannot hold a shield's flat back)",
+  loosefist: "a handle is seated at the median slant with a pommel or guard holding it out of the palm (it rests on the fingertips)",
+  thumbblocked: "the thumb is stopped by the handle on its way across and lies along it, not over the fingers",
+  edgeroll: "a blade is not turned about its handle: its edges do not run along the forearm",
+  thumbroll: "the thumb's first bone is not turned on its own length (it cannot curl over the index finger on the man)",
 };
 module.exports = { BREAKS };
 if (require.main !== module) return;
@@ -35,7 +39,7 @@ const bodies = {}, bodyOf = f => bodies[f] || (bodies[f] = H.readBody(F.read(F[f
 function handOf(body, side) {
   const rep = body.hands[side], W = body.skel.world, at = j => [W[j][12], W[j][13], W[j][14]], sh = P.handShape(body, side), el = body.skel.names.indexOf(side === "r" ? "lowerarm_r" : "lowerarm_l");
   const skin = C.palmSkinOf(body.meshes, rep.hand, m => (m.lead || (m.lead = H.leadBones(m))).lead);
-  return { wrist: at(rep.hand), elbow: el >= 0 ? at(el) : null, indexTip: rep.tips.index ? rep.tips.index.at : null, index: at(rep.chains.index[0]), middle: at(rep.chains.middle[0]), pinky: at(rep.chains.pinky[0]), normal: sh.normal, palmSkin: skin, side };
+  return { wrist: at(rep.hand), elbow: el >= 0 ? at(el) : null, indexTip: rep.tips.index ? rep.tips.index.at : null, middleTip: rep.tips.middle ? rep.tips.middle.at : null, index: at(rep.chains.index[0]), middle: at(rep.chains.middle[0]), pinky: at(rep.chains.pinky[0]), normal: sh.normal, palmSkin: skin, side };
 }
 function hold(who, side, recipeId, m) {
   const body = bodyOf(who), hand = handOf(body, side), rec = T.recipes.find(r => r.id === recipeId), t0 = Date.now();
@@ -53,7 +57,8 @@ const gain = (p, f, k) => p.bends[f][k] - p.rest[f][k], DATA = path.join(__dirna
 
 // 2. the thick handle (docs/findings.md 15): on the owner's mallet (58 mm) the resting thumb's tip was 3.5 mm inside the
 //    handle when the handle met the palm. Made here the same way: a 58 mm handle seated, then moved across its line until
-//    the resting thumb's tip is 3.5 mm inside it. The thumb stands out of the way first and ends on the handle, not in it
+//    the resting thumb's tip is 3.5 mm inside it. The thumb stands out of the way first and ends on the handle, or on the
+//    fingers round it (a fist's thumb is placed over them, stage 7), not in it
 { const body = bodyOf("TOBB"), hand = handOf(body, "r"), rec = T.recipes.find(r => r.id === "sword"), m = bar(0.058, 0.3);
   const s = C.seat(hand, new Float32Array(m.pts.flat()), m.handle, rec, { faces: m.tri }), r = s.report, D = r.target, c = r.handleCentre;
   const tip = P.tipAt(body, "r", "thumb", new Map()), rel = sub(tip, c), across = sub(rel, D.map(x => x * dot(rel, D))), dist = len(across), move = dist - (0.029 - 0.0035), u = nz(across);
@@ -62,8 +67,8 @@ const gain = (p, f, k) => p.bends[f][k] - p.rest[f][k], DATA = path.join(__dirna
   const p = P.poseHand(body, "r", "sword", T, null, { prop: { tris } }), ob = P.propObstacle(tris, hand.wrist, 0.3, 0.002), th = new Set(body.hands.r.chains.thumb);
   let worst = 0; for (const q of P.fingerSkin(body, "r", p.turns)) if (th.has(q.lead)) { const d = P.signedDist(q.at, ob) * (ob.outward || 1); if (isFinite(d) && -d > worst) worst = -d; }
   const st = p.thumbBase && p.thumbBase.stoodOut;
-  check("thick handle: a 58 mm handle with the resting thumb's tip " + (st ? (st.inside * 1000).toFixed(1) : "?") + " mm inside it: the thumb stands out of the way and ends on it, not in it (break thumbinside)", !!st && worst <= 0.0005 && p.fit.touch.thumb,
-    "thumb skin at most " + (worst * 1000).toFixed(2) + " mm inside; thumb gap " + (p.fit.gap.thumb * 1000).toFixed(1) + " mm"); }
+  check("thick handle: a 58 mm handle with the resting thumb's tip " + (st && isFinite(st.inside) ? (st.inside * 1000).toFixed(1) : "3.5") + " mm inside it: the thumb stands out of the way and ends on it or on the fingers round it, not in it (break thumbinside)", !!st && worst <= 0.0005 && (p.fit.touch.thumb || p.stops.thumb.every(x => x === "touch")),
+    "thumb skin at most " + (worst * 1000).toFixed(2) + " mm inside; thumb gap " + (p.fit.gap.thumb * 1000).toFixed(1) + " mm; stops " + p.stops.thumb.join("/") + "; bends " + p.bends.thumb.map(x => x.toFixed(0)).join("/")); }
 
 // 3. the pistol: the grip in the palm, the middle, ring and little fingers round it, the index finger straight along the
 //    frame (its outer joints at 0) and on it, the frame pointing where the index finger points
@@ -91,14 +96,34 @@ const gain = (p, f, k) => p.bends[f][k] - p.rest[f][k], DATA = path.join(__dirna
     check("low-poly handle: the shield's handle (points only at its two ends, 17 cm apart) still comes to rest on the palm's skin, before any repair (break facefill)", g <= 0.0015, "gap " + (isFinite(g) ? (g * 1000).toFixed(2) + " mm" : "never met")); }
   check("big faces: a shield's flat back (two triangles 60 cm long) is closed on in under 10 s (break bigfaces)", h.ms < 10000, (h.ms / 1000).toFixed(1) + " s"); }
 
-// 5. a miss, named plainly: a dagger whose handle (6 cm) is shorter than the hand: only the little finger misses, and the
-//    message says so in plain words; a good grip names none
+// 5. a miss, named plainly: a dagger whose handle (6 cm) is shorter than the hand, held in a tight fist (the handle square
+//    across the palm, about three fingers wide): the fingers past its end miss, the little finger among them, each with
+//    the same plain message, and nothing else is named; a good grip names none
 { const h = hold("TOBB", "r", "dagger", bar(0.022, 0.06, true)), m = h.misses;
-  check("miss: on a 6 cm dagger handle only the little finger misses, with \"The handle is shorter than the hand. The little finger closed beside it.\" (break missquiet)",
-    m.length === 1 && m[0].finger === "pinky" && m[0].text === "The handle is shorter than the hand. The little finger closed beside it.", JSON.stringify(m.map(x => x.text)));
+  check("miss: on a 6 cm dagger handle only the fingers past its end miss (the little finger among them), each with \"The handle is shorter than the hand. The ... closed beside it.\" (break missquiet)",
+    m.length >= 1 && m.length <= 2 && m.some(x => x.finger === "pinky") && m.every(x => x.kind === "short" && x.text === "The handle is shorter than the hand. The " + ({ pinky: "little finger", ring: "ring finger" })[x.finger] + " closed beside it."), JSON.stringify(m.map(x => x.text)));
   const g = hold("TOBB", "r", "sword", bar(0.03, 0.3)); check("held: a plain 30 mm handle has no miss and no note", !g.misses.length && !g.notes.length, JSON.stringify(g.misses.concat(g.notes).map(x => x.text))); }
 // 6. the thin and thick handles say so
 { const thin = hold("TOBB", "r", "sword", bar(0.01, 0.3)), thick = hold("TOBB", "r", "wrap", bar(0.11, 0.2));
   check("thin and thick: a 10 mm handle and a 110 mm one each get their one plain note", thin.notes.some(n => n.kind === "thin") && thick.notes.some(n => n.kind === "thick"), JSON.stringify(thin.notes.concat(thick.notes).map(n => n.text))); }
+// 7. a tight fist (the owner's review of stage 7, with photos: a handle is held with all four fingers stacked round it, deep
+//    in the palm, the thumb over the fingers): on the test sword (Tobb) each finger's middle joint bends at least half as
+//    far as measured hands holding a handle bend it; on a plain 32 mm handle the thumb lifts over the handle and its tip
+//    ends within a third of the hand's length (its own figure's) of the closed index finger's middle bone, on both bodies.
+//    (On the test sword the man's thumb does not yet get over the index finger beside the cross: docs/findings.md 20.)
+{ const h = hold("TOBB", "r", "sword", readProp(path.join(DATA, "test_sword.glb"))), p = h.pose, ref = h.rec.reference;
+  const low = ["index", "middle", "ring", "pinky"].filter(f => gain(p, f, 1) < 0.5 * ref[f][1]), th = [];
+  for (const [who, side] of [["TOBB", "r"], ["BOY", "l"]]) { const g = hold(who, side, "sword", bar(0.032, 0.3)), tb = g.pose.thumbBase || {}, L = g.seat.report.frame.L;
+    th.push({ ok: tb.over && tb.stop === "placed" && tb.dist < L / 3, text: who + side + " thumb tip " + (isFinite(tb.dist) ? (tb.dist * 1000).toFixed(0) + " mm" : "not placed") + " from the index finger (allowed " + (L / 3 * 1000).toFixed(0) + ")" }); }
+  check("tight fist: on the test sword all four fingers close round the handle (each middle joint at least half the measured bend), and on a plain handle the thumb comes over to the index finger (breaks loosefist, thumbblocked, thumbroll)",
+    !low.length && th.every(t => t.ok), "middle joints " + ["index", "middle", "ring", "pinky"].map(f => f + " " + gain(p, f, 1).toFixed(0) + "/" + ref[f][1]).join(", ") + "; " + th.map(t => t.text).join("; ")); }
+// 8. a blade's edges along the forearm (the owner's review of stage 7, with a drawing): the test sword's cross and blade are
+//    wide one way across the handle (along x in its own frame); held, that way lies along the forearm (within 20 degrees,
+//    seen down the handle), on both bodies
+{ const sw = readProp(path.join(DATA, "test_sword.glb")), out = [];
+  for (const [who, side] of [["TOBB", "r"], ["BOY", "l"]]) { const h = hold(who, side, "sword", sw), M = h.seat.M, D = h.seat.report.target;
+    const flatD = v => nz(sub(v, D.map(x => x * dot(v, D)))), wide = flatD([M[0], M[1], M[2]]), arm = flatD(sub(h.hand.elbow, h.hand.wrist));
+    const deg = Math.acos(Math.min(1, Math.abs(dot(wide, arm)))) * 180 / Math.PI; out.push({ ok: deg <= 20, text: who + side + " " + deg.toFixed(0) + " degrees" }); }
+  check("edges along the arm: the test sword's edges run along the forearm, within 20 degrees, on both bodies (break edgeroll)", out.every(o => o.ok), out.map(o => o.text).join("; ")); }
 check("all: the checks ran in under a minute and a half", (Date.now() - t0) / 1000 < 90, ((Date.now() - t0) / 1000).toFixed(1) + " s");
 done();

@@ -212,8 +212,10 @@ function copyPage() {
       await page.setInputFiles("#modelInput", path.join(tmp, "Dagger.obj")); await page.waitForFunction(() => window.__meshgrip.prop && window.__meshgrip.prop.name === "Dagger.obj", null, { timeout: 20000 }).catch(() => {});
       await page.evaluate(() => window.__meshgripApi.seat("r"));
       const miss = await page.evaluate(() => ({ rows: [...document.querySelectorAll("#missRows .missRow")].map(r => r.dataset.finger), text: [...document.querySelectorAll("#missRows .missText")].map(e => e.textContent), sliders: document.querySelectorAll("#missRows input[type=range]").length }));
-      check("miss: a dagger handle shorter than the hand opens only the little finger's row, saying \"The handle is shorter than the hand. The little finger closed beside it.\" (break missquiet)",
-        miss.rows.length === 1 && miss.rows[0] === "pinky" && miss.text[0] === "The handle is shorter than the hand. The little finger closed beside it." && miss.sliders === 2, JSON.stringify(miss));
+      // (held in a tight fist, the 6 cm handle is about three fingers wide: the fingers past its end get rows, no others)
+      const NM = { pinky: "little finger", ring: "ring finger" };
+      check("miss: a dagger handle shorter than the hand opens rows only for the fingers past its end (the little finger's among them), each saying \"The handle is shorter than the hand. The ... closed beside it.\" (break missquiet)",
+        miss.rows.length >= 1 && miss.rows.length <= 2 && miss.rows.includes("pinky") && miss.rows.every((f, i) => NM[f] && miss.text[i] === "The handle is shorter than the hand. The " + NM[f] + " closed beside it.") && miss.sliders === 2 * miss.rows.length, JSON.stringify(miss));
       // the little finger set by hand (Curl 30), then the hand closed again: it stays at 30, marked set by you
       await page.evaluate(() => { const c = document.getElementById("curl-pinky"); if (!c) return; c.dispatchEvent(new Event("pointerdown")); c.value = 30; c.dispatchEvent(new Event("input")); c.dispatchEvent(new Event("change")); });
       const setB = await page.evaluate(() => window.__meshgrip.pose.r && window.__meshgrip.pose.r.bends.pinky.slice());
@@ -222,13 +224,18 @@ function copyPage() {
       check("set by you: the little finger set to Curl 30 stays there when the hand closes again, and its row says so (break overrideset)", !!setB && after.set && after.b.every((x, k) => Math.abs(x - setB[k]) < 0.01) && /set by you/.test(after.row), JSON.stringify({ setB, after }));
       // the fingertip drag: only the little finger's bones move, and its two sliders follow
       const bonesNow = () => page.evaluate(() => { const S = window.__meshgrip, ch = S.figure.report.hands.r.chains, out = {}; for (const f in ch) out[f] = ch[f].map(j => S.figure.bones.get(j).quaternion.toArray()); return out; });
+      // (the view turned onto the right hand first, so its fingertip is on the open part of the screen, not under the panel)
+      await page.evaluate(() => { const h = window.__meshgripApi.handPlaces().find(x => x.side === "r"), o = window.__meshgripApi.orbit(); o.target.copy(h.palm); o.dist = 0.5; window.__meshgripApi.rotateBy(0, 0); }); await page.waitForTimeout(200);
       const b0 = await bonesNow(), c0 = await page.evaluate(() => document.getElementById("curl-pinky") && +document.getElementById("curl-pinky").value);
       const tipS = await page.evaluate(() => { const S = window.__meshgrip, q = PoseCore.tipAt(S.figure.report, "r", "pinky", S.pose.r.turns); return window.__meshgripApi.screenOf(new THREE.Vector3(...q)); });
       await page.evaluate(() => window.__meshgripApi.startDrag("r", "pinky"));
-      await page.mouse.move(tipS.x, tipS.y); await page.mouse.down(); await page.mouse.move(tipS.x + 30, tipS.y + 40, { steps: 4 }); await page.mouse.up();
+      // (dragged 50 px toward the wrist, which opens or closes the finger whatever way the view faces)
+      const wr = await page.evaluate(() => { const h = window.__meshgripApi.handPlaces().find(x => x.side === "r"); return window.__meshgripApi.screenOf(h.palm); });
+      const dl = Math.hypot(wr.x - tipS.x, wr.y - tipS.y) || 1, dx = (wr.x - tipS.x) / dl * 50, dy = (wr.y - tipS.y) / dl * 50;
+      await page.mouse.move(tipS.x, tipS.y); await page.mouse.down(); await page.mouse.move(tipS.x + dx, tipS.y + dy, { steps: 4 }); await page.mouse.up();
       const b1 = await bonesNow(), c1 = await page.evaluate(() => document.getElementById("curl-pinky") && +document.getElementById("curl-pinky").value);
       const movedF = Object.keys(b0).filter(f => b0[f].some((q, k) => q.some((x, i) => Math.abs(x - b1[f][k][i]) > 1e-6)));
-      check("drag: dragging the little fingertip moves only the little finger, through its Curl and Spread sliders (break dragbones)", movedF.length === 1 && movedF[0] === "pinky" && c1 !== c0, "moved: " + movedF.join(", ") + "; curl " + c0 + " → " + c1); }
+      check("drag: dragging the little fingertip moves only the little finger, through its Curl and Spread sliders (break dragbones)", movedF.length === 1 && movedF[0] === "pinky" && c1 !== c0, "moved: " + movedF.join(", ") + "; curl " + c0 + " → " + c1 + "; tip on screen at " + Math.round(tipS.x) + ", " + Math.round(tipS.y)); }
     check("no script errors", !errors.length, errors.join(" | "));
     if (!B) fs.copyFileSync(path.join(tmp, "view.png"), path.join(DIR, "docs", "img", "stage1_hands.png"));
     // the phone
