@@ -213,9 +213,9 @@ Angles are stored against the hand's own shape (the palm plane and each finger's
 | `open` | (no prop) | Flat hand |
 | `relaxed` | (no prop) | Resting curl |
 | `fist` | (no prop) | Closed until the fingers meet the palm |
-| `sword` | Sword, Axe, Mace, Hammer | Handle across the palm on the slant, four fingers together, thumb across. Sword slides to the guard; Axe and Mace to the butt |
+| `sword` | Sword, Axe, Mace, Hammer, Mallet, Club | Handle across the palm on the slant, four fingers together, thumb across. Sword slides to the guard; Axe and Mace to the butt; a Hammer or Mallet is held low, about a quarter of the way up from the butt (owner, 4 Dec, on his Meshy mallet) |
 | `dagger` | Dagger (and Knife when held) | The same grip. The shorter, thinner handle makes the fingers travel further |
-| `staff` | Staff, Spear | Two hands, the shaft along the line between them |
+| `staff` | Staff, Spear | Two hands, the shaft along the line between them (in use). Carried: one hand near the middle (owner, 4 Dec: "spears are gripped in one hand while carrying but two while using") |
 | `pistol` | Pistol | Grip in the palm, index out along the frame, thumb high |
 | `wrap` | Cup, Torch, Bottle | Round wrap, thumb opposed |
 | `shield` | Shield | Handle in the fist, back of the shield along the forearm |
