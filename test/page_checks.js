@@ -11,6 +11,7 @@ const BREAKS = {
   pickup: "a click on the prop does not pick it up", handclick: "a click on a hand does not put the prop in it", undoseat: "putting the prop in a hand cannot be undone",
   remember: "nothing is kept in the browser", exportside: "the export puts the prop on the other hand",
   poseclick: "the Fist button does nothing", undopose: "a hand shape cannot be undone", rememberpose: "the hand shape is not kept in the browser",
+  zipsort: "a dropped zip is refused, not sorted", zipcopy: "the paired Handle is not put in the prop",
   zipbones: "the zip's figure carries the prop's nodes (Unreal makes them extra bones)", socketoff: "the prop's own file is not placed for the socket",
 };
 module.exports = { BREAKS };
@@ -33,12 +34,14 @@ const EDITS = {
   undopose: ["app.js", "    pushUndo();\n    if (recipe === \"fist\")", "    if (recipe === \"fist\")"],
   rememberpose: ["app.js", "pose: S.pose ? { r: S.pose.r && S.pose.r.recipe, l: S.pose.l && S.pose.l.recipe } : null, at:", "pose: null, at:"],
   zipbones: ["app.js", "files[base + \"_gripped.glb\"] = GlbCore.addClip(r.g, { name: \"grip\", keys, extras: json }); // again", "files[base + \"_gripped.glb\"] = GlbCore.addClip(GlbCore.parse(await exportBytes()), { name: \"grip\", keys, extras: json }); // again"],
+  zipsort: ["app.js", "if (/\\.zip$/i.test(f.name) && !S.noZip) {", "if (false) {"],
+  zipcopy: ["app.js", "await openProp(files[it.name], it.handle ? files[it.handle] : null);", "await openProp(files[it.name], null);"],
   socketoff: ["app.js", "socket.clone().invert().multiply(place).toArray()", "place.toArray()"],
 };
 // the page in a temporary folder, with the break's edit made there (the real files are never touched)
 function copyPage() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "meshgrip-"));
-  for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "hand_core.js", "pose_core.js", "grip_table.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
+  for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "hand_core.js", "pose_core.js", "grip_table.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js", "labels.js", "held_core.js"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
   for (const d of ["vendor", "test_model"]) { fs.mkdirSync(path.join(tmp, d)); for (const f of fs.readdirSync(path.join(DIR, d))) fs.copyFileSync(path.join(DIR, d, f), path.join(tmp, d, f)); }
   if (B && EDITS[B]) { const [f, a, b] = EDITS[B], p = path.join(tmp, f), s = fs.readFileSync(p, "utf8"); if (!s.includes(a)) throw new Error("break " + B + " found nothing to change"); fs.writeFileSync(p, s.replace(a, b)); }
   return tmp;
@@ -141,6 +144,18 @@ function copyPage() {
     await page.setInputFiles("#modelInput", path.join(tmp, "gripped.glb")); await page.waitForFunction(() => window.__meshgrip.figure && window.__meshgrip.figure.done && window.__meshgrip.figure.name === "gripped.glb");
     const vg = await page.textContent("#verdict"), gotProp = await page.evaluate(() => { let f = false; window.__meshgrip.figure.object.traverse(o => { if (o.name === "grip_r" && o.parent && o.parent.name === "hand_r") f = true; }); return f; });
     check("the exported file opens again: the game skeleton, with the prop on the hand bone", /The game skeleton/.test(vg) && gotProp, vg.slice(0, 50));
+    // a zip of pieces (as MeshShears exports): the figure, a Sword and its Handle kept joined, a Belt; the figure and the Sword
+    // with its Handle open, the Belt is left out as worn and the card says so
+    { const FF = require("../vendor/fflate.min.js"), sw = new Uint8Array(F.read(path.join(__dirname, "data", "test_sword.glb")));
+      const zip = FF.zipSync({ "Tobb.glb": new Uint8Array(F.read(F.TOBB)), "Tobb_Sword.glb": sw, "Tobb_Handle.glb": sw, "Tobb_Belt.glb": sw, "Tobb.joins.json": new TextEncoder().encode(JSON.stringify({ joins: [{ a: "Sword", b: "Handle" }] })) });
+      fs.writeFileSync(path.join(tmp, "pieces.zip"), zip);
+      await page.evaluate(() => { window.__meshgrip.prop = null; });
+      await page.setInputFiles("#modelInput", path.join(tmp, "pieces.zip"));
+      await page.waitForFunction(() => window.__meshgrip.prop && window.__meshgrip.figure && window.__meshgrip.figure.done && window.__meshgrip.figure.name === "Tobb.glb", null, { timeout: 60000 }).catch(() => {});
+      const zr = await page.evaluate(() => { const S = window.__meshgrip; let handles = 0; if (S.prop) S.prop.object.traverse(o => { if (o.isMesh && o.name === "Handle") handles++; });
+        return { figure: S.figure && S.figure.name, prop: S.prop && S.prop.name, label: S.prop && S.prop.label, grip: S.prop && S.prop.grip, handles, kids: S.prop ? S.prop.object.children.length : 0, toast: document.getElementById("toast").textContent }; });
+      check("a zip of pieces: the figure and the Sword open, its Handle in the same prop; the Belt is left out as worn and the card says so",
+        zr.figure === "Tobb.glb" && zr.prop === "Tobb_Sword.glb" && zr.label === "Sword" && zr.grip === "sword" && zr.kids === 2 && zr.handles > 0 && /Opened Sword with its handle/.test(zr.toast) && /worn[^.]*Belt/.test(zr.toast), JSON.stringify(zr)); }
     check("no script errors", !errors.length, errors.join(" | "));
     if (!B) fs.copyFileSync(path.join(tmp, "view.png"), path.join(DIR, "docs", "img", "stage1_hands.png"));
     // the phone

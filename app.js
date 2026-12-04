@@ -163,10 +163,13 @@
     if (!geo.attributes.normal) geo.computeVertexNormals();
     const g = new THREE.Group(); g.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.6 }))); return Promise.resolve(g);
   }
-  async function openProp(file) {
+  // (handle: the item's Handle piece from MeshShears, as its own file: it goes in the same prop, named Handle, so the hand
+  // knows where to close)
+  async function openProp(file, handle) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     let object; try { object = await loadObject(file.name, bytes); } catch (e) { toast("That prop could not be opened: " + ((e && e.message) || "unknown format") + ".", 5000); return null; }
     const g = new THREE.Group(); g.name = "prop"; g.add(object);
+    if (handle) { try { const h = await loadObject(handle.name, new Uint8Array(await handle.arrayBuffer())); h.name = "Handle"; h.traverse(o => { if (o.isMesh && !/handle|hilt|grip|haft/i.test(o.name)) o.name = "Handle"; }); g.add(h); } catch (e) { toast("Its handle could not be opened, so the hand goes to the middle of the item.", 4000); } }
     object.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.userData.prop = true; if (o.isSkinnedMesh) o.bindMode = "detached"; } });
     while (props.children.length) props.remove(props.children[0]);
     props.add(g); S.prop = { name: file.name, bytes, object: g, seat: null };
@@ -507,10 +510,28 @@
     if (!/\.glb$/i.test(f.name)) return false;
     try { const g = GlbCore.parse(new Uint8Array(await f.arrayBuffer())); return !!(g.json.skins && g.json.skins.length) || (g.json.nodes || []).some(n => /^(hand_[lr]|pelvis|spine_01|mixamorig)/i.test(n.name || "")) || !S.figure; } catch (e) { return !S.figure; }
   }
+  // a zip from MeshShears or MeshTailor: sorted by the labels the three tools share (held_core.js, labels.js); the figure
+  // opens, then the first held item with its Handle; worn pieces stay out (they are fitted in MeshTailor)
+  async function openZip(f) {
+    let ent; try { ent = fflate.unzipSync(new Uint8Array(await f.arrayBuffer())); } catch (e) { toast("That zip could not be opened.", 4000); return null; }
+    const files = {}; for (const n in ent) if (!/\/$/.test(n)) files[n.split("/").pop()] = new File([ent[n]], n.split("/").pop());
+    const entries = []; for (const n in files) entries.push({ name: n, figure: /\.glb$/i.test(n) && await hasBones(files[n]) });
+    let joins = []; const jn = Object.keys(files).find(n => /\.joins\.json$/i.test(n)); if (jn) { try { joins = JSON.parse(await files[jn].text()).joins || []; } catch (e) {} }
+    const r = HeldCore.sortPieces(entries, joins); let done = null;
+    if (r.figure) done = await openFigure(files[r.figure]);
+    const it = r.items[0]; if (it) { await openProp(files[it.name], it.handle ? files[it.handle] : null); S.prop.label = it.label; S.prop.grip = it.grip; }
+    const nm = n => n.replace(/\.[^.]+$/, "").replace(/^.*?_(?=[^_]+$)/, "");
+    toast((it ? "Opened " + it.label + (it.handle ? " with its handle" : "") + "." : "No held item in that zip (a Sword, Cup...: label it in MeshShears).") +
+      (r.items.length > 1 ? " Also held: " + r.items.slice(1).map(x => x.label).join(", ") + " (one at a time for now)." : "") +
+      (r.worn.length ? " Left out as worn (fitted in MeshTailor): " + r.worn.map(nm).join(", ") + "." : "") + (r.loose.length ? " A handle with no item: " + r.loose.map(nm).join(", ") + "." : ""), 7000);
+    return done || (it && S.prop) || null;
+  }
+  async function hasBones(f) { try { const g = GlbCore.parse(new Uint8Array(await f.arrayBuffer())); return !!(g.json.skins && g.json.skins.length); } catch (e) { return false; } }
   async function openFiles(files) {
     let done = null;
     for (const f of files) {
-      if (!PROP_EXT.test(f.name)) { toast("MeshGrip opens a figure (.glb from MeshTailor) and props (.glb, .gltf, .obj, .stl, .ply, .fbx).", 4000); continue; }
+      if (/\.zip$/i.test(f.name) && !S.noZip) { done = await openZip(f); continue; }
+      if (!PROP_EXT.test(f.name)) { toast("MeshGrip opens a figure (.glb from MeshTailor), props (.glb, .gltf, .obj, .stl, .ply, .fbx) and a zip of pieces from MeshShears or MeshTailor.", 4000); continue; }
       try { done = (await isFigure(f)) ? await openFigure(f) : await openProp(f); } catch (e) { hideLoading(); toast((e && e.message) || "That file could not be opened.", 5000); }
     }
     return done;

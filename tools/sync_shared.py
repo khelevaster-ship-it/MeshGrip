@@ -5,6 +5,7 @@ import hashlib, os, shutil, sys
 SHARED = {  # file: home repo
     "style.css": "MeshTailor", "pin_notes.js": "MeshTailor", "coi-serviceworker.js": "MeshTailor", "skeleton_rules.json": "MeshTailor", "SKELETON.md": "MeshTailor",
     "vendor/three.min.js": "MeshTailor", "vendor/GLTFLoader.js": "MeshTailor", "vendor/OBJLoader.js": "MeshTailor", "vendor/MTLLoader.js": "MeshTailor",
+    "labels.js": "MeshTailor",
     "vendor/FBXLoader.js": "MeshTailor", "vendor/STLLoader.js": "MeshTailor", "vendor/PLYLoader.js": "MeshTailor", "vendor/NURBSCurve.js": "MeshTailor",
     "vendor/NURBSUtils.js": "MeshTailor", "vendor/fflate.min.js": "MeshTailor", "vendor/GLTFExporter.js": "MeshTailor",
 }
