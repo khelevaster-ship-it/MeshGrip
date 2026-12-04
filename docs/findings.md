@@ -13,7 +13,7 @@ The plan (docs/plan.md, section 1) listed four things to confirm before building
    from the file's own bytes (`glb_core.js`); the page uses three.js only to draw. Guarded by `skin_checks` (break `skin4`).
 3. **Helper bones and fingers.** Confirmed: no helper bone in `skeleton_rules.json` is driven by a finger bone or the
    hand, and none hangs from one. A one-hand grip preview is exact.
-4. **A prop under a bone in Unreal.** Not yet: stage 2 makes the file, and an Unreal import test of it settles it.
+4. **A prop under a bone in Unreal.** Settled after stage 2 (finding 6): Unreal does not keep it.
 
 Also found:
 
@@ -22,3 +22,31 @@ Also found:
    export adds up to 1 everywhere. MeshGrip divides by the sum (as engines do), so it is unaffected; an engine that
    does not would swell those points when posed. A MeshTailor check for "the eight weights add up to 1" would find
    where it comes from. Pinned in `glb_checks`.
+
+# What stages 2 and 3 found out
+
+6. **Unreal drops a prop hung on a bone, and makes its place into bones** (4 Dec 2026, Unreal 5.8, scripted import with
+   the default glTF settings, run on the build PC). The stage 2 file imported as nine skeletal meshes on one skeleton,
+   none holding the sword; the sword's two parts came in as separate static meshes, and the empty `grip_r` node and the
+   prop's `Sword` and `Handle` nodes came in as three extra **bones** (124 instead of 121). No socket was made. So the
+   plan's fallback is now the export: a zip with the figure untouched (121 bones, nothing added but the hand-shape clip),
+   the prop on its own with its origin at the grip (`<prop>_seated.glb`), and the socket's place on the hand bone in
+   `grip.json` and the README. The figure with the prop hung on the hand is kept in the zip for Blender and viewers.
+   Proven: `page_checks` (breaks `zipbones`, `socketoff`). Not yet run: the same import of the zip, and the socket's
+   axes as Unreal shows them.
+7. **The hand numbers come from measured hands, not photos.** ContactPose (Brahmbhatt et al., ECCV 2020; data under
+   the MIT licence) recorded 2,306 grasps: 50 people, 25 objects, every hand as 21 measured 3D joints.
+   `tools/measure_contactpose.py` reads its joint files and writes the median and 5th to 95th percentile bend at each
+   joint for each object to `grips/reference/contactpose.json` (only numbers; the joint files are not kept). The
+   resting hand is from Lee and Jung 2014 (20 people, motion capture, arm hanging); the clinical joint ranges are the
+   AAOS figures. Pistol and shield grips have no free measured source yet, so they ship greyed with "reference missing".
+8. **MeshTailor writes every bone as one matrix.** glTF lets a clip move only a node written as translation, rotation
+   and scale. So the export writes each keyed finger bone again as those three: the same rest place (checked to a
+   millionth), spelled the other way. No other node is touched.
+9. **The MakeHuman finger skin creases at a full fist.** At 80 to 90 degrees the skin over the knuckles folds into
+   jagged facets, in the page and in Blender alike (all eight weights), so it is the body's finger weights, not the
+   viewer. That is MeshTailor's to improve (its body's finger weights); MeshGrip never re-skins.
+10. **The thumb's bend direction cannot be read from the palm's normal**: the thumb lies beside the palm, not over
+    it. It is read from the hand instead: bending forward brings the tip toward the middle finger's knuckle. The thumb's
+    base bone (`thumb_01`, the swing across the palm) is not turned in the empty-hand shapes; it comes with the thumb's
+    path in stage 6.

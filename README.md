@@ -2,11 +2,11 @@
 
 <p align="center">A browser tool that puts a prop in a 3D character's hand and closes the fingers on it.<br>The third step after <a href="https://github.com/khelevaster-ship-it/Meshshears">MeshShears</a> (cut) and <a href="https://github.com/khelevaster-ship-it/MeshTailor">MeshTailor</a> (dress).</p>
 
-<p align="center"><img src="https://img.shields.io/badge/version-0.2%20stage%202-39c5cf" alt="Version 0.2, stage 2"> <img src="https://img.shields.io/badge/checks-proven%20by%20breaking-39c5cf" alt="Every check proven by breaking its feature"> <img src="https://img.shields.io/badge/runs%20in-your%20browser-8b949e" alt="Runs in your browser"> <img src="https://img.shields.io/badge/uploads-none-8b949e" alt="Your model is never uploaded"> <img src="https://img.shields.io/badge/licence-MIT-8b949e" alt="MIT licence"></p>
+<p align="center"><img src="https://img.shields.io/badge/version-0.3%20stage%203-39c5cf" alt="Version 0.3, stage 3"> <img src="https://img.shields.io/badge/checks-proven%20by%20breaking-39c5cf" alt="Every check proven by breaking its feature"> <img src="https://img.shields.io/badge/runs%20in-your%20browser-8b949e" alt="Runs in your browser"> <img src="https://img.shields.io/badge/uploads-none-8b949e" alt="Your model is never uploaded"> <img src="https://img.shields.io/badge/licence-MIT-8b949e" alt="MIT licence"></p>
 
 > [!NOTE]
 > **Being built, and AI-made.** Claude (Anthropic) writes the code and the checks, with the developer directing and
-> judging the results by eye. This is stage 2 of 9 (plan: docs/plan.md): a prop goes into a hand and the file comes out with it. The fingers closing on it come next.
+> judging the results by eye. This is stage 3 of 9 (plan: docs/plan.md): a prop goes into a hand, the hands take three measured shapes (Open, Relaxed, Fist), and the file comes out ready for a game engine. Turning the prop the right way and closing the fingers on it come next.
 
 ## Start
 
@@ -19,7 +19,7 @@ Click the sword to pick it up, click his hand to put it there, and press **Expor
 
 ## What it does
 
-Now (stages 1 and 2):
+Now (stages 1 to 3):
 
 - Reads the figure's own bytes, with all **eight** bone weights a point (`JOINTS_0`/`WEIGHTS_0` and `JOINTS_1`/`WEIGHTS_1`).
   The file is only read; nothing in it is changed.
@@ -33,12 +33,18 @@ Now (stages 1 and 2):
 - Opens a prop (`.glb`, `.gltf`, `.obj`, `.stl`, `.ply`, `.fbx`) beside the figure. Click it to pick it up and click a
   hand to put it there (by its **Handle** piece if it has one); Ctrl+Z and Ctrl+Y undo and redo. Your work is kept in
   the browser (**Continue where you left off**).
-- **Export** gives your figure's own file back with the prop added on the hand bone: its own mesh, not skinned, not
-  merged. Nothing already in the file is rewritten (every accessor keeps its bytes: points, order, eight weights,
-  joints, bind matrices, pictures). It opens in Blender with the prop riding the hand ([docs/roundtrip.md](docs/roundtrip.md)).
+- **Hand shapes:** pick a hand and press **Open**, **Relaxed** or **Fist** (Ctrl+Z undoes). The numbers come from
+  measured hands, each with its source in `grips/`: the resting hand from a motion-capture study of 20 people, the
+  joint ranges from the clinical tables, and, for the grips to come, 2,306 measured grasps from
+  [ContactPose](https://contactpose.cc.gatech.edu/). A fist closes until the skin meets the palm, another finger or the
+  fingertip meets its own finger, measured on the skin with all eight weights.
+- **Export** gives a zip: your figure's own file, with nothing added to its skeleton, and the hand shape as a clip named
+  `grip` (rotation keys on the finger bones only); the prop on its own, with its origin at the grip; where to put a
+  socket on the hand bone (`grip.json` and the README); and the figure with the prop hung on its hand, for Blender and
+  viewers. Nothing already in the file is rewritten: every accessor keeps its bytes (points, order, eight weights,
+  joints, bind matrices, pictures). Unreal does not keep a prop hung on a bone (it makes extra bones), hence the socket.
 
-Coming, in order: open, relaxed and fist hands and
-the pose clip (3), held-item labels in all three tools (4), seating by type (5), the fingers closing until they touch
+Coming, in order: held-item labels in all three tools (4), seating by type (5), the fingers closing until they touch
 (6), pistol and shield (7), two hands (8), the failure sweep and release (9).
 
 ## Proof
@@ -53,15 +59,19 @@ Every feature has automatic checks, and each check is proven by breaking its fea
 | Skinning with all eight weights matches an independent reference (numpy, `tools/skin_ref.py`) | `node test/skin_checks.js` | 3 pass; 3 breaks each fail |
 | The files shared with MeshTailor and MeshShears are the same, byte for byte | `node test/shared_checks.js` | 3 pass; 1 break fails |
 | Export: the figure's file copied through, the prop added on the hand bone, unskinned and separate | `node test/export_checks.js` | 27 pass; 6 breaks each fail |
-| The page (from disk): the test model, the card, the lit hands, picking up the prop and putting it in a hand, export, undo, kept in the browser, refusals, the view controls with pin notes on, the phone layout | `node test/page_checks.js` | 24 pass; 12 breaks each fail |
-| Blender opens the export with the prop riding the hand | `python3 -I test/roundtrip_blender.py` | 5 pass; 1 break fails |
+| The grip table: every number has a source, no recipe passes a limit, the left hand mirrors the right, the fingers take the bends asked for | `node test/table_checks.js` | 16 pass; 3 breaks each fail |
+| Hand shapes: the fist stops at the palm, other fingers and its own finger, and no skin passes through (replayed in small steps); limits; speed; the clip (main finger bones only, rotation only, rest untouched, played back it matches the page within 0.1 mm), grip.json | `node test/pose_checks.js` | 32 pass; 12 breaks each fail |
+| The page (from disk): the test model, the card, the lit hands, picking up the prop and putting it in a hand, Fist and its undo, the export zip (figure untouched, the prop on a socket lands where it is in the hand), kept in the browser, refusals, the view controls with pin notes on, the phone layout | `node test/page_checks.js` | 30 pass; 17 breaks each fail |
+| Blender opens the export with the prop riding the hand, and plays the grip clip | `python3 -I test/roundtrip_blender.py` | 8 pass; 3 breaks fail |
 
 The page checks run in Chromium through Playwright (`npm i playwright`).
 
 ## Limits
 
 - The figure is one `.glb` with its skin (not `.gltf` with side files, not Draco-packed), because the export copies it through.
-- The prop goes in the hand as it stands (its handle's centre on the palm): turning it the right way comes in stage 5.
+- The prop goes in the hand as it stands (its handle's centre on the palm): turning it the right way comes in stage 5,
+  and the fingers closing on it in stage 6. Fist closes on the hand alone.
+- On the MakeHuman body the finger skin creases at a full fist (the body's weights; docs/findings.md 9).
 - The game skeleton only. Other skeletons are refused with the repair: put the figure on a MakeHuman body in MeshTailor.
 - A mitten hand is found and named, but not fixed here: that is MeshTailor's job.
 
@@ -69,15 +79,19 @@ The page checks run in Chromium through Playwright (`npm i playwright`).
 
 - `index.html` and `app.js` are the page; `style.css`, `pin_notes.js`, `vendor/` are shared with the sister tools
   (`test/shared_pins.txt`, `tools/sync_shared.py`).
-- `glb_core.js` reads a `.glb`'s own bytes; `hand_core.js` reads the skeleton, the hands and the finger skin.
+- `glb_core.js` reads a `.glb`'s own bytes and appends to it; `hand_core.js` reads the skeleton, the hands and the
+  finger skin; `pose_core.js` bends the fingers (the hinge, the stops on the skin, the clip's keys).
+- `grips/grip_table.json` and `grips/reference/` are the grip table and its measured numbers; `grip_table.js` is made
+  from them by `tools/make_grip_table.py`, and `grips/reference/contactpose.json` by `tools/measure_contactpose.py`.
 - `skeleton_rules.json` and `SKELETON.md` come from MeshTailor; `skeleton_names.js` is made from them by
   `tools/make_skeleton_names.py`.
 - `test_model/` is Tobb, dressed in MeshTailor (`tools/make_test_model.py`); `test/` holds the checks and `test/data`
   two test figures.
-- `docs/findings.md`: what stage 1 found out about the file formats.
+- `docs/findings.md`: what each stage found out (file formats, the Unreal import, the hand data).
 
 ## Disclosure and credits
 
 AI-made (Claude, Anthropic), directed and judged by the developer. three.js (MIT), the MakeHuman body and skeleton
-weights (CC0, through MeshTailor). Tobb is a character from our game (a Meshy model, cut in MeshShears and dressed in
+weights (CC0, through MeshTailor). Measured grasps from ContactPose (Brahmbhatt et al., ECCV 2020; MIT data); the
+resting hand from Lee and Jung (2014); joint ranges from the AAOS tables. Tobb is a character from our game (a Meshy model, cut in MeshShears and dressed in
 MeshTailor). See [THIRD_PARTY.md](THIRD_PARTY.md). Code: MIT.

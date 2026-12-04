@@ -15,7 +15,8 @@ closes the fingers on it. It is built in stages; the plan is in `docs/plan.md`.
 - New controls never change an existing one (keys, mouse, touch). The view controls are MeshTailor's.
 - Shared files (`test/shared_pins.txt`) are changed only in their home repo, synced with `tools/sync_shared.py`, and
   re-pinned in all three tools in the same piece of work.
-- `skeleton_names.js` and `test_model/` are generated (`tools/`); don't edit them by hand.
+- `skeleton_names.js`, `grip_table.js` and `test_model/` are generated (`tools/`); don't edit them by hand.
+- Every grip number names its source (`grips/reference/`); `table_checks` refuses one without. Never invent a hand shape.
 - Messages to the user name the repair, in plain words, never a rigging panel.
 
 ## Pin notes

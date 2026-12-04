@@ -1,5 +1,19 @@
 # MeshGrip v1 build plan
 
+> **Changed since this plan was written (4 Dec 2026, stages 2 and 3; details in docs/findings.md 6 to 10):**
+> - **No photo session.** The hand numbers come from measured hands: ContactPose (2,306 grasps, 21 measured joints
+>   each, MIT data) for the held grips, Lee and Jung 2014 for the resting hand, the AAOS ranges for the limits.
+>   `tools/measure_contactpose.py` replaces `measure_grips.py`. Pistol and shield have no free measured source yet: greyed.
+> - **Export is a zip** (the section 10 fallback, made the default after the Unreal test): the figure untouched with
+>   the clip, the prop on its own with its origin at the grip, the socket's place, and the figure with the prop hung on
+>   its hand for Blender. Unreal turned a hung prop's nodes into extra bones.
+> - **Keyed bones are written as TRS**: MeshTailor writes bones as matrices, and glTF only animates TRS nodes. The
+>   rest place is unchanged (checked to a millionth).
+> - **The Export facing +X switch is not built in MeshGrip**: MeshTailor already has it, and MeshGrip copies the
+>   file's facing through. The breaks `nofacex` and `facexlossy` go with it.
+> - **The fist closes toward the clinical active range** and stops where the skin meets the palm, another finger, or
+>   its own first bone (a fingertip curling round on a thick hand); the thumb's base bone waits for stage 6.
+
 ## 1. Summary for the owner
 
 **What v1 does.** You open a dressed figure from MeshTailor and drop a prop. The prop's name says what it is (Sword, Dagger, Pistol and so on). You pick it up and click a hand. MeshGrip turns the handle into the palm the way that kind of thing is held, sizes it if it came in far too big or small, and closes each finger until its skin touches. The thumb goes last, on its own path. With no prop, the card gives Open, Relaxed and Fist.
@@ -23,7 +37,7 @@ The body's points, weights, bones and pictures are not rewritten. They are copie
 
 **Size.** Nine stages, each about one session, 65 to 85 hours of helper work in all. The new code is about the size of MeshTailor's bones and fitting files together, far below the cloth solver. You judge one thing by eye at the end of each stage. Stage 1 gives you a live page that opens your figure and lights up both hands.
 
-**Two things I need from you early.** One half-hour photo session of your own hand holding real objects (the reference for the grip table, section 5), and one import test in Unreal after stage 2.
+**Two things I need from you early.** ~~One half-hour photo session of your own hand holding real objects (the reference for the grip table, section 5), and~~ one import test in Unreal after stage 2. (Replaced: measured hands from published data, see the note at the top. The Unreal test was run by script on 4 Dec.)
 
 ### What this plan assumes, to be confirmed in stage 1
 

@@ -172,7 +172,62 @@
     return { bytes: build(json, bin), gripNode, map };
   }
 
-  const api = { parse, skinnedMeshes, nodeWorlds, nodeLocal, mul, invert, identity, GlbError, build, graft };
+  // a matrix as translation, rotation [x, y, z, w] and scale (glTF's order)
+  function trsOf(m) {
+    const sx = Math.hypot(m[0], m[1], m[2]), sy = Math.hypot(m[4], m[5], m[6]), sz = Math.hypot(m[8], m[9], m[10]);
+    const r00 = m[0] / sx, r10 = m[1] / sx, r20 = m[2] / sx, r01 = m[4] / sy, r11 = m[5] / sy, r21 = m[6] / sy, r02 = m[8] / sz, r12 = m[9] / sz, r22 = m[10] / sz, tr = r00 + r11 + r22;
+    let x, y, z, w;
+    if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; w = s / 4; x = (r21 - r12) / s; y = (r02 - r20) / s; z = (r10 - r01) / s; }
+    else if (r00 > r11 && r00 > r22) { const s = Math.sqrt(1 + r00 - r11 - r22) * 2; w = (r21 - r12) / s; x = s / 4; y = (r01 + r10) / s; z = (r02 + r20) / s; }
+    else if (r11 > r22) { const s = Math.sqrt(1 + r11 - r00 - r22) * 2; w = (r02 - r20) / s; x = (r01 + r10) / s; y = s / 4; z = (r12 + r21) / s; }
+    else { const s = Math.sqrt(1 + r22 - r00 - r11) * 2; w = (r10 - r01) / s; x = (r02 + r20) / s; y = (r12 + r21) / s; z = s / 4; }
+    const l = Math.hypot(x, y, z, w), out = { translation: [m[12], m[13], m[14]], rotation: [x / l, y / l, z / l, w / l] };
+    if (Math.abs(sx - 1) > 1e-7 || Math.abs(sy - 1) > 1e-7 || Math.abs(sz - 1) > 1e-7) out.scale = [sx, sy, sz];
+    return out;
+  }
+  // addClip(glb, { name, keys: [{ node, rotation: [x, y, z, w] }], extras }): the file with one more animation clip,
+  // holding the hand's pose as rotation keys on the bones that moved (two equal keys, at 0 and 1/30 s, because some
+  // importers drop a clip of no length), and the grip's description in the file's extras ("meshgrip").
+  // Like graft, nothing already in the file is rewritten: the data is appended; clips already there are kept.
+  function addClip(g, opt) {
+    const json = JSON.parse(JSON.stringify(g.json)), base = g.bin ? g.bin.length + ((4 - (g.bin.length % 4)) % 4) : 0;
+    const keys = opt.keys || [], floats = new Float32Array(2 + keys.length * 8);
+    floats[0] = 0; floats[1] = 1 / 30;
+    keys.forEach((k, i) => { for (let t = 0; t < 2; t++) floats.set(k.rotation, 2 + i * 8 + t * 4); });
+    const add = new Uint8Array(floats.buffer), bin = new Uint8Array(base + add.length);
+    if (g.bin) bin.set(g.bin); bin.set(add, base);
+    json.bufferViews = json.bufferViews || []; json.accessors = json.accessors || [];
+    json.bufferViews.push({ buffer: 0, byteOffset: base, byteLength: add.length }); const bv = json.bufferViews.length - 1;
+    json.accessors.push({ bufferView: bv, byteOffset: 0, componentType: 5126, count: 2, type: "SCALAR", min: [0], max: [1 / 30] }); const input = json.accessors.length - 1;
+    const anim = { name: opt.name || "grip", channels: [], samplers: [] };
+    keys.forEach((k, i) => {
+      json.accessors.push({ bufferView: bv, byteOffset: 8 + i * 32, componentType: 5126, count: 2, type: "VEC4" });
+      anim.samplers.push({ input, output: json.accessors.length - 1, interpolation: "LINEAR" });
+      anim.channels.push({ sampler: i, target: { node: k.node, path: BRK === "keymove" ? "translation" : "rotation" } });
+    });
+    if (BRK === "keymove" && keys.length) { // the break: a translation key (its values are the rotation's first three numbers)
+      json.accessors[json.accessors.length - keys.length].type = "VEC3"; }
+    if (keys.length) (json.animations = json.animations || []).push(anim);
+    // glTF lets a clip move only a node written as translation, rotation and scale, not as one matrix. A keyed bone
+    // written as a matrix is written again as those three: the same rest place, only spelled the other way.
+    for (const k of keys) { const n = json.nodes[k.node]; if (n.matrix) { Object.assign(n, trsOf(n.matrix)); delete n.matrix; } }
+    if (BRK === "bakepose") for (const k of keys) json.nodes[k.node].rotation = Array.from(k.rotation); // the break: the pose baked into the rest
+    if (opt.extras) { json.extras = Object.assign({}, json.extras || {}, { meshgrip: opt.extras }); }
+    json.buffers = [{ byteLength: bin.length }];
+    return build(json, bin);
+  }
+
+  // seated(prop, matrix, name): the prop's own file with one new top node over its scene, placed by `matrix`, so the
+  // file's origin is the grip point (for a socket in a game engine). The prop's data is copied as it is.
+  function seated(g, matrix, name) {
+    const json = JSON.parse(JSON.stringify(g.json)), sc = json.scenes && json.scenes[json.scene || 0];
+    const roots = sc ? sc.nodes.slice() : (json.nodes || []).map((_, i) => i);
+    (json.nodes = json.nodes || []).push({ name: name || "prop", matrix: Array.from(matrix), children: roots });
+    if (sc) sc.nodes = [json.nodes.length - 1]; else { json.scenes = [{ nodes: [json.nodes.length - 1] }]; json.scene = 0; }
+    return build(json, g.bin || new Uint8Array(0));
+  }
+
+  const api = { parse, skinnedMeshes, nodeWorlds, nodeLocal, mul, invert, identity, GlbError, build, graft, addClip, seated, trsOf };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (root) root.GlbCore = api;
 })(typeof window !== "undefined" ? window : typeof globalThis !== "undefined" ? globalThis : this);

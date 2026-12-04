@@ -1,0 +1,52 @@
+"""Builds grip_table.js (what the page and the checks load) from grips/grip_table.json and grips/reference/.
+
+Every number in the output carries its source. A recipe whose numbers have no source is refused, unless the recipe
+is marked missing (then it ships greyed with its reason). Usage: python3 -I tools/make_grip_table.py
+"""
+import json, os
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+FINGERS = ["thumb", "index", "middle", "ring", "pinky"]
+
+
+def load(p): return json.load(open(os.path.join(ROOT, p)))
+
+
+def main():
+    table, pub, cp = load("grips/grip_table.json"), load("grips/reference/published.json"), load("grips/reference/contactpose.json")
+    # limits: per finger and joint, the larger of the active range and the 95th percentile over every ContactPose grasp
+    limits, limit_src = {}, {}
+    for f in FINGERS:
+        act = pub["active_range"]["thumb"] if f == "thumb" else pub["active_range"]["fingers"]
+        p95 = [max(g[f]["p95"][i] for g in cp["grasps"].values()) for i in range(len(act))]
+        limits[f] = [round(max(a, b), 1) for a, b in zip(act, p95)]
+        limit_src[f] = ["aaos_hendriks_2020" if a >= b else "contactpose_p95" for a, b in zip(act, p95)]
+    active = {f: list(pub["active_range"]["thumb"] if f == "thumb" else pub["active_range"]["fingers"]) for f in FINGERS}
+    out = {"limits": limits, "limitSources": limit_src, "activeRange": active, "activeRangeSource": pub["active_range"]["source"], "sources": dict(pub["sources"]), "recipes": []}
+    out["sources"]["contactpose"] = cp["source"]
+    for r in table["recipes"]:
+        rec = {k: r[k] for k in ("id", "label", "hands", "stage") if k in r}
+        rec["shape"] = r.get("shape", ""); rec["labels"] = r.get("labels", [])
+        if r.get("missing"): rec["missing"] = r["missing"]; out["recipes"].append(rec); continue
+        if not r.get("source"): raise SystemExit("recipe %s has numbers with no source" % r["id"])
+        b = r.get("bend", {})
+        if b.get("all") == 0:
+            rec["bend"] = {f: [0.0] * len(limits[f]) for f in FINGERS}; rec["source"] = r["source"]
+        elif b.get("from") == "resting":
+            rec["bend"] = {f: [float(x) for x in pub["resting"][f]] for f in FINGERS}; rec["source"] = pub["resting"]["source"]
+        elif b.get("toward") == "limits":
+            rec["toward"] = "limits"; rec["stops"] = b["stops"]; rec["source"] = "limits"
+        if r.get("reference"):
+            ref = [cp["grasps"][k] for k in r["reference"]]
+            rec["reference"] = {f: [round(sorted(g[f]["median"][i] for g in ref)[len(ref) // 2], 1) for i in range(len(limits[f]))] for f in FINGERS}
+            rec["referenceFrom"] = r["reference"]; rec["source"] = "contactpose"
+        out["recipes"].append(rec)
+    js = ("// Made by tools/make_grip_table.py from grips/grip_table.json and grips/reference/. Do not edit by hand.\n"
+          "(function (root) { const T = " + json.dumps(out, indent=1) + ";\n"
+          "  if (typeof module !== \"undefined\" && module.exports) module.exports = T; if (root) root.MeshGripTable = T;\n"
+          "})(typeof window !== \"undefined\" ? window : typeof globalThis !== \"undefined\" ? globalThis : this);\n")
+    open(os.path.join(ROOT, "grip_table.js"), "w").write(js)
+    print("grip_table.js:", len(out["recipes"]), "recipes; limits", limits)
+
+
+if __name__ == "__main__":
+    main()

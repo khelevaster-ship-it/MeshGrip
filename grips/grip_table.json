@@ -1,0 +1,30 @@
+{
+ "about": "MeshGrip's grip table: one recipe per grip, for the right hand (the left is its mirror). Bends are in degrees against the hand's own shape (0 = straight). Every number names its source; tools/make_grip_table.py fills in the numbers from grips/reference/ and refuses a number without one.",
+ "limits": {
+  "rule": "each joint may bend as far as the larger of the clinical active range and what real hands do round real objects",
+  "from": ["active_range", "contactpose_p95"]
+ },
+ "recipes": [
+  { "id": "open", "label": "Open", "hands": 1, "stage": 3,
+    "shape": "Flat hand: every finger and thumb joint straight.",
+    "bend": { "all": 0 }, "source": "aaos_hendriks_2020 (extension 0 at every finger joint)" },
+  { "id": "relaxed", "label": "Relaxed", "hands": 1, "stage": 3,
+    "shape": "The resting hand with the arm hanging.",
+    "bend": { "from": "resting" }, "source": "lee_jung_2014" },
+  { "id": "fist", "label": "Fist", "hands": 1, "stage": 3,
+    "shape": "Closed until the fingers meet the palm and each other, or reach their limit. Each finger shares its curl over its joints as its range allows; the thumb closes last, over the fingers.",
+    "bend": { "toward": "limits", "stops": ["palm", "neighbour", "self"] }, "source": "aaos_hendriks_2020 (closes toward the active range, never past the limits); the stops are measured on the figure's own skin" },
+  { "id": "sword", "label": "Sword", "hands": 1, "stage": 5, "labels": ["Sword", "Axe", "Mace", "Hammer"],
+    "reference": ["use/knife", "use/hammer", "use/flashlight", "use/pan"], "source": "contactpose" },
+  { "id": "dagger", "label": "Dagger", "hands": 1, "stage": 5, "labels": ["Dagger", "Knife"],
+    "reference": ["use/knife", "use/toothbrush"], "source": "contactpose" },
+  { "id": "wrap", "label": "Wrap", "hands": 1, "stage": 5, "labels": ["Cup", "Torch", "Bottle"],
+    "reference": ["use/water_bottle", "use/mug", "use/flashlight", "use/cup"], "source": "contactpose" },
+  { "id": "staff", "label": "Staff", "hands": 2, "stage": 8, "labels": ["Staff", "Spear"],
+    "reference": ["use/pan", "use/hammer"], "source": "contactpose (each hand round a long handle)" },
+  { "id": "pistol", "label": "Pistol", "hands": 1, "stage": 7, "labels": ["Pistol"],
+    "reference": null, "source": null, "missing": "No public measured pistol grip with a free licence yet: greyed as reference missing." },
+  { "id": "shield", "label": "Shield", "hands": 1, "stage": 7, "labels": ["Shield"],
+    "reference": null, "source": null, "missing": "No public measured shield grip with a free licence yet: greyed as reference missing." }
+ ]
+}

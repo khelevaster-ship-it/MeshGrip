@@ -1,0 +1,22 @@
+{
+ "about": "Hand numbers taken from published studies. Each entry says where it came from. Bends in degrees, 0 = straight; fingers [MCP, PIP, DIP], thumb [MCP, IP].",
+ "sources": {
+  "lee_jung_2014": "K.-S. Lee and M.-C. Jung, Flexion and Extension Angles of Resting Fingers and Wrist. International Journal of Occupational Safety and Ergonomics 20(1), 91-101, 2014. doi:10.1080/10803548.2014.11077038. Tables 3-7, forearm neutral, shoulder flexion 0 (arm hanging), mean of 20 people measured with motion capture.",
+  "aaos_hendriks_2020": "Normal range of motion according to the AAOS (American Academy of Orthopaedic Surgeons), as tabled in the supplementary content of Hendriks et al., Plastic and Reconstructive Surgery Global Open 8(6), 2020 (finger values there from Richard and Parry: median of the right index finger).",
+  "contactpose_p95": "The 95th percentile bend over all 50 ContactPose grasps (grips/reference/contactpose.json): real hands round real objects bend this far, which is more than the clinical active range in some joints."
+ },
+ "resting": {
+  "source": "lee_jung_2014",
+  "thumb": [43, 9],
+  "index": [27, 26, 10],
+  "middle": [32, 27, 10],
+  "ring": [24, 32, 8],
+  "pinky": [29, 34, 12],
+  "thumb_cmc": 47
+ },
+ "active_range": {
+  "source": "aaos_hendriks_2020",
+  "thumb": [50, 80],
+  "fingers": [80, 90, 65]
+ }
+}

@@ -10,6 +10,8 @@ const BREAKS = {
   viewkeys: "R no longer resets the view", phonewide: "the panel too wide for a phone",
   pickup: "a click on the prop does not pick it up", handclick: "a click on a hand does not put the prop in it", undoseat: "putting the prop in a hand cannot be undone",
   remember: "nothing is kept in the browser", exportside: "the export puts the prop on the other hand",
+  poseclick: "the Fist button does nothing", undopose: "a hand shape cannot be undone", rememberpose: "the hand shape is not kept in the browser",
+  zipbones: "the zip's figure carries the prop's nodes (Unreal makes them extra bones)", socketoff: "the prop's own file is not placed for the socket",
 };
 module.exports = { BREAKS };
 if (require.main !== module) return;
@@ -27,11 +29,16 @@ const EDITS = {
   undoseat: ["app.js", "pushUndo(); const g = S.prop.object, rc", "const g = S.prop.object, rc"],
   remember: ["app.js", "if (S.noRemember) return;", "return;"],
   exportside: ["app.js", "h = handPlaces().find(x => x.side === p.seat.side)", "h = handPlaces().find(x => x.side !== p.seat.side)"],
+  poseclick: ["app.js", "$(\"poseFist\").addEventListener(\"click\", () => setPose(S.poseSide, \"fist\"));", ""],
+  undopose: ["app.js", "    pushUndo();\n    if (recipe === \"fist\")", "    if (recipe === \"fist\")"],
+  rememberpose: ["app.js", "pose: S.pose ? { r: S.pose.r && S.pose.r.recipe, l: S.pose.l && S.pose.l.recipe } : null, at:", "pose: null, at:"],
+  zipbones: ["app.js", "files[base + \"_gripped.glb\"] = GlbCore.addClip(r.g, { name: \"grip\", keys, extras: json }); // again", "files[base + \"_gripped.glb\"] = GlbCore.addClip(GlbCore.parse(await exportBytes()), { name: \"grip\", keys, extras: json }); // again"],
+  socketoff: ["app.js", "socket.clone().invert().multiply(place).toArray()", "place.toArray()"],
 };
 // the page in a temporary folder, with the break's edit made there (the real files are never touched)
 function copyPage() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "meshgrip-"));
-  for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "hand_core.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
+  for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "hand_core.js", "pose_core.js", "grip_table.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
   for (const d of ["vendor", "test_model"]) { fs.mkdirSync(path.join(tmp, d)); for (const f of fs.readdirSync(path.join(DIR, d))) fs.copyFileSync(path.join(DIR, d, f), path.join(tmp, d, f)); }
   if (B && EDITS[B]) { const [f, a, b] = EDITS[B], p = path.join(tmp, f), s = fs.readFileSync(p, "utf8"); if (!s.includes(a)) throw new Error("break " + B + " found nothing to change"); fs.writeFileSync(p, s.replace(a, b)); }
   return tmp;
@@ -77,10 +84,34 @@ function copyPage() {
     await page.keyboard.press("Control+y");
     const afterRedo = await page.evaluate(() => window.__meshgrip.prop.seat && window.__meshgrip.prop.seat.side);
     check("Ctrl+Z takes the prop back out of the hand, Ctrl+Y puts it back", afterUndo === null && afterRedo === "r", "undo " + JSON.stringify(afterUndo) + ", redo " + afterRedo);
+    // hand shapes: Fist on the right hand, on screen, undone and redone
+    const turnedBones = () => page.evaluate(() => { let n = 0; for (const [, b] of window.__meshgrip.figure.bones) if (!b.quaternion.equals(b.userData.restQ)) n++; return n; });
+    await page.click("#poseR"); await page.click("#poseFist");
+    await page.waitForFunction(() => window.__meshgrip.pose && window.__meshgrip.pose.r && window.__meshgrip.pose.r.recipe === "fist", null, { timeout: 30000 }).catch(() => {});
+    const st = await page.textContent("#poseStatus"), nT = await turnedBones();
+    check("Fist on the right hand turns its 14 finger bones on screen, and the card says so", nT === 14 && /Fist on the right hand/.test(st), nT + " bones; " + st);
+    await page.focus("#view"); await page.keyboard.press("Control+z"); const nU = await turnedBones(), seatU = await page.evaluate(() => window.__meshgrip.prop.seat && window.__meshgrip.prop.seat.side);
+    await page.keyboard.press("Control+y"); const nR = await turnedBones();
+    check("Ctrl+Z opens the hand again (the sword stays in it), Ctrl+Y closes it", nU === 0 && seatU === "r" && nR === 14, nU + " then " + nR + ", sword in " + seatU);
+    // the zip: the figure with nothing added (Unreal makes a hung prop into bones), the prop alone, where to attach it
+    const z = await page.evaluate(async () => { const { files, json } = await window.__meshgripApi.exportFiles(); const b64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); };
+      const out = { names: Object.keys(files), json }; for (const n of out.names) { const k = (n.match(/_(gripped|seated|with_prop)\.glb$/) || [])[1]; if (k) out[k] = b64(files[n]); } return out; });
+    check("Export gives the figure, the prop on its own, the figure with the prop (for Blender), grip.json and a README", ["_gripped.glb", "_seated.glb", "_with_prop.glb", "grip.json", "README.txt"].every(e => z.names.some(n => n.endsWith(e))), z.names.join(", "));
+    const zf = z.gripped ? G.parse(new Uint8Array(Buffer.from(z.gripped, "base64"))) : null, fig0 = G.parse(F.read(F.TOBB));
+    check("the zip's figure has nothing added to its skeleton or nodes (121 bones, no prop nodes) and carries the clip grip", zf && zf.json.nodes.length === fig0.json.nodes.length && zf.json.skins[0].joints.length === 121 && !zf.json.nodes.some(n => /^grip_/.test(n.name || "")) && (zf.json.animations || []).some(a => a.name === "grip"), zf ? zf.json.nodes.length + " nodes" : "missing");
+    if (zf && z.seated && z.with_prop) {
+      const sj = G.parse(new Uint8Array(Buffer.from(z.seated, "base64"))).json, wj = G.parse(new Uint8Array(Buffer.from(z.with_prop, "base64"))).json, so = z.json.socket;
+      const hw = G.nodeWorlds(zf.json).world[zf.json.nodes.findIndex(n => n.name === so.bone)], q = so.rotation_xyzw, [x, y, zq, w] = q;
+      const S = Float64Array.from([1 - 2 * (y * y + zq * zq), 2 * (x * y + zq * w), 2 * (x * zq - y * w), 0, 2 * (x * y - zq * w), 1 - 2 * (x * x + zq * zq), 2 * (y * zq + x * w), 0, 2 * (x * zq + y * w), 2 * (y * zq - x * w), 1 - 2 * (x * x + y * y), 0, so.location_m[0], so.location_m[1], so.location_m[2], 1]);
+      const root = sj.nodes[sj.scenes[sj.scene || 0].nodes[0]], viaSocket = G.mul(G.mul(hw, S), G.nodeLocal(root)), onHand = G.nodeWorlds(wj).world[wj.nodes.findIndex(n => n.name === "grip_r")];
+      let d = 0; for (let k = 0; k < 16; k++) d = Math.max(d, Math.abs(viaSocket[k] - onHand[k]));
+      check("the prop's own file on a socket at the given place lands where the prop is in the hand (within 0.1 mm)", d < 1e-4 && so.bone === "hand_r", (d * 1000).toFixed(4) + " mm, socket on " + so.bone);
+    } else check("the prop's own file on a socket at the given place lands where the prop is in the hand (within 0.1 mm)", false, "files missing");
     await page.waitForTimeout(900); await page.reload(); await page.waitForTimeout(500);
     const canResume = await page.isVisible("#resume");
     if (canResume) { await page.click("#resume"); await page.waitForFunction(() => window.__meshgrip.prop && window.__meshgrip.figure && window.__meshgrip.figure.done, null, { timeout: 60000 }); }
     check("kept in this browser: after a reload, Continue brings back the figure and the prop in its hand", canResume && await page.evaluate(() => !!(window.__meshgrip.prop && window.__meshgrip.prop.seat && window.__meshgrip.prop.seat.side === "r")));
+    check("kept in this browser: the right hand comes back as a fist", canResume && await page.evaluate(() => !!(window.__meshgrip.pose && window.__meshgrip.pose.r && window.__meshgrip.pose.r.recipe === "fist")) && (await turnedBones()) === 14);
     // view controls (MeshTailor's), with Pin a note on as well
     const az0 = await page.evaluate(() => window.__meshgrip.orbit.az), box = await page.$eval("#view", e => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
     const rightDrag = async () => { await page.mouse.move(box.x, box.y); await page.mouse.down({ button: "right" }); await page.mouse.move(box.x + 120, box.y, { steps: 6 }); await page.mouse.up({ button: "right" }); };

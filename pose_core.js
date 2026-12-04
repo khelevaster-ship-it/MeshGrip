@@ -1,0 +1,342 @@
+// Pose core: bends a figure's fingers. Each finger is a hinge measured from the figure's own hand: its palm, the line
+// of each finger, and how far each joint already bends at rest. A recipe from the grip table gives the bends to reach
+// (Open, Relaxed) or says to close toward the joint limits until the skin meets the palm or the finger beside it
+// (Fist). Contact is measured on the skinned skin with all eight weights, never on bones.
+// The result is a turn for each moved finger bone, relative to its rest, so the file's rest and bind matrices never
+// change: the pose goes into the file as a clip (glb_core.addClip). Plain JavaScript; runs in the page and in node.
+(function poseCoreSource(root) {
+  "use strict";
+  const BRK = (typeof process !== "undefined" && process.env && process.env.MESHGRIP_BREAK) || (root && root.MESHGRIP_BREAK) || "";
+  const isNode = typeof module !== "undefined" && module.exports;
+  const G = isNode ? require("./glb_core.js") : root.GlbCore;
+  const H = isNode ? require("./hand_core.js") : root.HandCore;
+  const FINGERS = ["index", "middle", "ring", "pinky", "thumb"]; // the order they close in: the thumb goes last
+  const DEG = Math.PI / 180;
+
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const mulv = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const len = a => Math.hypot(a[0], a[1], a[2]);
+  const nz = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const head = m => [m[12], m[13], m[14]];
+  // a matrix's three axes, made unit length (column-major: column c is m[4c..4c+2])
+  const axes = m => [0, 1, 2].map(c => nz([m[c * 4], m[c * 4 + 1], m[c * 4 + 2]]));
+  const toLocal = (m, a) => { const c = axes(m); return [dot(c[0], a), dot(c[1], a), dot(c[2], a)]; };
+  // the signed angle from u to v about axis a, measured in the plane across a (the bend of a hinge)
+  function hingeAngle(u, v, a) {
+    const pu = nz(sub(u, mulv(a, dot(u, a)))), pv = nz(sub(v, mulv(a, dot(v, a))));
+    return Math.atan2(dot(cross(pu, pv), a), dot(pu, pv)) / DEG;
+  }
+  // a turn about a unit axis, as a 4x4 (column-major, as glTF stores matrices)
+  function turnMatrix(a, deg) {
+    const t = deg * DEG, c = Math.cos(t), s = Math.sin(t), k = 1 - c, [x, y, z] = a, m = G.identity();
+    m[0] = c + x * x * k; m[1] = y * x * k + z * s; m[2] = z * x * k - y * s;
+    m[4] = x * y * k - z * s; m[5] = c + y * y * k; m[6] = z * y * k + x * s;
+    m[8] = x * z * k + y * s; m[9] = y * z * k - x * s; m[10] = c + z * z * k;
+    return m;
+  }
+  // the main line of a set of points (the direction they spread most along)
+  function mainLine(P) {
+    const c = [0, 0, 0]; for (const p of P) { c[0] += p[0] / P.length; c[1] += p[1] / P.length; c[2] += p[2] / P.length; }
+    const C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    for (const p of P) { const d = sub(p, c); for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) C[i][k] += d[i] * d[k]; }
+    let x = [1, 0.7, 0.3]; for (let it = 0; it < 60; it++) x = nz([dot(C[0], x), dot(C[1], x), dot(C[2], x)]);
+    return x;
+  }
+
+  // ---- the hand's own shape --------------------------------------------------------------------------------------
+  // body: what HandCore.readBody returned. For each finger: its bones, its hinge axis (fixed in the finger), and its
+  // rest bends. Fingers: MCP against the wrist-to-knuckle line, then PIP and DIP; the thumb: MCP and IP (its first
+  // bone, at the base of the thumb, is not turned in these grips).
+  function handShape(body, side) {
+    const skel = body.skel, rep = body.hands[side], ch = rep.chains, W = skel.world, hand = head(W[rep.hand]);
+    // skin per bone, for the last bone's line (a bone-3 joint has no child to give its direction)
+    const pts = new Map();
+    for (const m of body.meshes) {
+      const { lead } = m.lead || (m.lead = H.leadBones(m));
+      for (let v = 0; v < m.n; v++) { const j = lead[v]; if (!pts.has(j)) pts.set(j, []); pts.get(j).push([m.P[v * 3], m.P[v * 3 + 1], m.P[v * 3 + 2]]); }
+    }
+    // the palm's normal: across the knuckles, turned to the side the fingers already curl toward (and the thumb sits)
+    const i1 = head(W[ch.index[0]]), p1 = head(W[ch.pinky[0]]);
+    let n = nz(cross(sub(i1, hand), sub(p1, hand)));
+    let cue = 0;
+    for (const f of ["index", "middle", "ring", "pinky"]) {
+      const b0 = head(W[ch[f][0]]), md = nz(sub(b0, hand)), tip = rep.tips[f] ? rep.tips[f].at : head(W[ch[f][2]]), dev = sub(tip, b0);
+      cue += dot(sub(dev, mulv(md, dot(dev, md))), n);
+    }
+    if (rep.tips.thumb) cue += dot(sub(rep.tips.thumb.at, hand), n);
+    if (cue < 0 && !(BRK === "nomirror" && side === "l")) n = mulv(n, -1);
+    const fingers = {};
+    for (const f of ["thumb", "index", "middle", "ring", "pinky"]) {
+      const b = ch[f].map(j => head(W[j]));
+      let line3 = mainLine(pts.get(ch[f][2]) || [b[2], add(b[2], sub(b[2], b[1]))]); if (dot(line3, sub(b[2], b[1])) < 0) line3 = mulv(line3, -1);
+      let axis, segs, joints;
+      if (f === "thumb") {
+        const s1 = sub(b[1], b[0]), s2 = sub(b[2], b[1]);
+        axis = len(cross(nz(s1), nz(s2))) > 0.05 ? nz(cross(s1, s2)) : nz(cross(s1, n));
+        // bending forward brings the tip toward the middle finger's knuckle, across the palm (the palm's normal alone
+        // cannot say which way: the thumb lies beside the palm, not over it)
+        const goal = add(head(W[ch.middle[0]]), mulv(n, 0.01)), tip0 = add(b[2], mulv(nz(line3), len(s2)));
+        const turned = (ax, deg) => { const T = turnMatrix(ax, deg), v = sub(tip0, b[1]); return add(b[1], [T[0] * v[0] + T[4] * v[1] + T[8] * v[2], T[1] * v[0] + T[5] * v[1] + T[9] * v[2], T[2] * v[0] + T[6] * v[1] + T[10] * v[2]]); };
+        if (len(sub(turned(axis, 15), goal)) > len(sub(turned(axis, -15), goal))) axis = mulv(axis, -1);
+        segs = [s1, s2, line3]; joints = [ch[f][1], ch[f][2]];
+      } else {
+        axis = nz(cross(nz(sub(b[2], b[0])), n));
+        segs = [sub(b[0], hand), sub(b[1], b[0]), sub(b[2], b[1]), line3]; joints = ch[f].slice();
+      }
+      const rest = []; for (let k = 0; k + 1 < segs.length; k++) rest.push(hingeAngle(segs[k], segs[k + 1], axis));
+      fingers[f] = { bones: ch[f], joints, axis, rest };
+    }
+    return { side, hand: rep.hand, normal: n, fingers, width: rep.width || 0.08 };
+  }
+
+  // the local turns that give a finger these bends (each joint turned by its bend less its rest bend)
+  function turnsFor(skel, shape, bends, into) {
+    const out = into || new Map();
+    for (const f in bends) {
+      const F = shape.fingers[f]; if (!F) continue;
+      F.joints.forEach((j, k) => { const d = bends[f][k] - F.rest[k]; if (Math.abs(d) > 1e-9) out.set(j, turnMatrix(nz(toLocal(skel.world[j], F.axis)), d)); else out.delete(j); });
+    }
+    return out;
+  }
+  const turnsArray = (skel, map) => { const a = new Array(skel.count); for (const [j, m] of map) a[j] = m; return a; };
+
+  // ---- contact on the skin --------------------------------------------------------------------------------------
+  // the points that follow a set of joints, with what each needs to be skinned
+  function pointsOf(body, joints, keepLead) {
+    const set = new Set(joints), out = [];
+    for (const m of body.meshes) {
+      const { lead } = m.lead || (m.lead = H.leadBones(m));
+      for (let v = 0; v < m.n; v++) if (set.has(lead[v]) && (!keepLead || keepLead(lead[v]))) out.push({ m, v, lead: lead[v] });
+    }
+    return out;
+  }
+  function skinOne(p, M) {
+    const m = p.m, v = p.v, k = BRK === "skin4" ? 4 : m.k, x = m.P[v * 3], y = m.P[v * 3 + 1], z = m.P[v * 3 + 2];
+    let sw = 0, ox = 0, oy = 0, oz = 0;
+    for (let c = 0; c < k; c++) {
+      const w = m.W[v * m.k + c]; if (!w) continue; const a = M[m.J[v * m.k + c]]; if (!a) continue; sw += w;
+      ox += w * (a[0] * x + a[4] * y + a[8] * z + a[12]); oy += w * (a[1] * x + a[5] * y + a[9] * z + a[13]); oz += w * (a[2] * x + a[6] * y + a[10] * z + a[14]);
+    }
+    return sw > 0 ? [ox / sw, oy / sw, oz / sw] : [x, y, z];
+  }
+  const skinMats = (skel, worlds) => worlds.map((w, i) => G.mul(w, skel.ibm[i]));
+  // does a point carry any weight on these joints?
+  function weightedOn(m, v, set) { for (let c = 0; c < m.k; c++) if (m.W[v * m.k + c] && set.has(m.J[v * m.k + c])) return true; return false; }
+
+  // the triangles that lead on some joints (all three corners), skipping any corner the moving finger also drives;
+  // placed in the pose given, in a bucket grid for nearest-face questions
+  // the triangles of each mesh whose three corners lead on one of the hands' bones, found once per body
+  function handTris(body) {
+    if (body.__handTris) return body.__handTris;
+    const hj = new Set(); for (const s of ["l", "r"]) { const h = body.hands[s]; if (!h || h.hand < 0) continue; hj.add(h.hand); for (const c of Object.values(h.chains)) c.forEach(j => hj.add(j)); }
+    body.__handTris = body.meshes.map(m => { const { lead } = m.lead || (m.lead = H.leadBones(m)), out = []; for (let t = 0; t < m.T.length; t += 3) if (hj.has(lead[m.T[t]]) && hj.has(lead[m.T[t + 1]]) && hj.has(lead[m.T[t + 2]])) out.push(t); return out; });
+    return body.__handTris;
+  }
+  function obstacle(body, joints, avoid, M, cell) {
+    const set = new Set(joints), av = new Set(avoid), tris = [], ht = handTris(body);
+    for (let mi = 0; mi < body.meshes.length; mi++) {
+      const m = body.meshes[mi], { lead } = m.lead || (m.lead = H.leadBones(m)); const cache = new Map();
+      const at = v => { if (!cache.has(v)) cache.set(v, skinOne({ m, v }, M)); return cache.get(v); };
+      for (const t of ht[mi]) {
+        const a = m.T[t], b = m.T[t + 1], c = m.T[t + 2];
+        if (!set.has(lead[a]) || !set.has(lead[b]) || !set.has(lead[c])) continue;
+        if (weightedOn(m, a, av) || weightedOn(m, b, av) || weightedOn(m, c, av)) continue;
+        tris.push([at(a), at(b), at(c)]);
+      }
+    }
+    const grid = new Map(), key = (i, j, k) => i + "," + j + "," + k, band = cell;
+    tris.forEach((T, ti) => {
+      const lo = [0, 1, 2].map(d => Math.floor((Math.min(T[0][d], T[1][d], T[2][d]) - band) / cell)), hi = [0, 1, 2].map(d => Math.floor((Math.max(T[0][d], T[1][d], T[2][d]) + band) / cell));
+      for (let i = lo[0]; i <= hi[0]; i++) for (let j = lo[1]; j <= hi[1]; j++) for (let k = lo[2]; k <= hi[2]; k++) { const kk = key(i, j, k); if (!grid.has(kk)) grid.set(kk, []); grid.get(kk).push(ti); }
+    });
+    return { tris, grid, cell, near(p) { const l = grid.get(key(Math.floor(p[0] / cell), Math.floor(p[1] / cell), Math.floor(p[2] / cell))); return l || []; } };
+  }
+  // nearest point on a triangle (Ericson), and the side the point is on (by the face's winding)
+  function closest(p, T) {
+    const [a, b, c] = T, ab = sub(b, a), ac = sub(c, a), ap = sub(p, a), d1 = dot(ab, ap), d2 = dot(ac, ap);
+    if (d1 <= 0 && d2 <= 0) return a;
+    const bp = sub(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp); if (d3 >= 0 && d4 <= d3) return b;
+    const vc = d1 * d4 - d3 * d2; if (vc <= 0 && d1 >= 0 && d3 <= 0) return add(a, mulv(ab, d1 / (d1 - d3)));
+    const cp = sub(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp); if (d6 >= 0 && d5 <= d6) return c;
+    const vb = d5 * d2 - d1 * d6; if (vb <= 0 && d2 >= 0 && d6 <= 0) return add(a, mulv(ac, d2 / (d2 - d6)));
+    const va = d3 * d6 - d5 * d4; if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return add(b, mulv(sub(c, b), (d4 - d3) / ((d4 - d3) + (d5 - d6))));
+    const den = 1 / (va + vb + vc); return add(a, add(mulv(ab, vb * den), mulv(ac, vc * den)));
+  }
+  // signed distance to the nearest face in reach (Infinity when none is near)
+  function signedDist(p, ob) {
+    let best = Infinity, sign = 1;
+    for (const ti of ob.near(p)) {
+      const T = ob.tris[ti], q = closest(p, T), d = sub(p, q), dd = len(d);
+      if (dd < best) { best = dd; const nrm = cross(sub(T[1], T[0]), sub(T[2], T[0])); sign = dot(nrm, d) >= 0 ? 1 : -1; }
+    }
+    return best * sign;
+  }
+
+  // ---- posing -----------------------------------------------------------------------------------------------------
+  function recipeOf(table, id) { const r = table.recipes.find(x => x.id === id); if (!r) throw new Error("no grip " + id); return r; }
+
+  // Pose one hand. Returns { recipe, side, bends: {finger: [deg]}, rest, stops: {finger: [why each joint stopped]},
+  // turns: Map(joint -> local 4x4) }. `keep`: turns already set on other bones (the other hand), left as they are.
+  function poseHand(body, side, recipeId, table, keep) {
+    const skel = body.skel, shape = handShape(body, side), recipe = recipeOf(table, recipeId);
+    if (recipe.missing) throw new Error(recipe.missing);
+    const turns = new Map(keep || []), bends = {}, stops = {}, rest = {};
+    for (const f in shape.fingers) rest[f] = shape.fingers[f].rest.slice();
+    // every turn of this hand's fingers starts from rest
+    for (const f in shape.fingers) for (const j of shape.fingers[f].joints) turns.delete(j);
+    if (recipe.bend) {
+      for (const f of FINGERS) { bends[f] = recipe.bend[f].map((b, k) => clampLimit(table, f, k, b)); stops[f] = bends[f].map(() => "recipe"); }
+      turnsFor(skel, shape, bends, turns);
+      return { recipe: recipeId, side, bends, rest, stops, turns, shape };
+    }
+    // Fist: close toward the limits, finger by finger, stopping each bone where its skin meets the palm or the finger
+    // already closed beside it (or its limit). The thumb goes last and lands on the fingers.
+    const scale = shape.width / 0.08, eps = 0.0005 * scale, cell = 0.006 * scale, ch = body.hands[side].chains;
+    const done = [];
+    for (const f of FINGERS) {
+      // it closes toward the clinical active range; nothing ever passes the joint limits
+      // (a recipe may name its own targets, as the checks' test recipes do; the limits still hold)
+      const aim = recipe.toward && typeof recipe.toward === "object" ? recipe.toward : table.activeRange;
+      const F = shape.fingers[f], lim = F.joints.map((_, k) => BRK === "nolimit" ? 175 : Math.min(table.limits[f][k], aim[f] && aim[f][k] !== undefined ? aim[f][k] : table.limits[f][k]));
+      const cur = F.rest.slice(), frozen = cur.map(() => false), why = cur.map(() => "");
+      const range = lim.map((l, k) => Math.max(0, l - F.rest[k])), top = Math.max(...range) || 1, share = range.map(r => r / top);
+      // What this finger may meet, all measured on the skin as it is now: the palm and the thumb's base, the other
+      // fingers (those already closed, the rest still at rest), and its own first bone, which a fingertip curling
+      // round meets on a thick hand. Only its outer two bones are tested (the first bone's skin is joined to the palm).
+      // The first bone moves with the finger, so that part is placed again in every pose tried.
+      const moving = f === "thumb" ? F.bones.slice(1) : F.bones.slice(1), first = f === "thumb" ? [] : [F.bones[0]];
+      const others = [].concat(...Object.keys(shape.fingers).filter(g => g !== f).map(g => shape.fingers[g].bones));
+      const fixed = (BRK === "nopalmstop" ? [] : [shape.hand].concat(f === "thumb" ? [] : [ch.thumb[0]])).concat(BRK === "noneighbour" ? [] : others.filter(j => !(f !== "thumb" && j === ch.thumb[0])));
+      if (f === "thumb" && BRK !== "nopalmstop") fixed.push(F.bones[0]);
+      let M = skinMats(skel, H.poseWorlds(skel, turnsArray(skel, turns)));
+      const obs = [];
+      if (fixed.length) obs.push({ ob: obstacle(body, fixed, F.bones, M, cell) });
+      // (its own first bone: every face that leads on it, met only by the last bone's skin, the fingertip)
+      const selfObs = (MM) => ({ ob: obstacle(body, first, [], MM, cell), self: true });
+      const tipBone = F.bones[2];
+      if (first.length && BRK !== "noselfstop") obs.push(selfObs(M));
+      const test = pointsOf(body, moving);
+      const skip = (o, p) => o.self && p.lead !== tipBone;
+      const restD = test.map(p => obs.map(o => skip(o, p) ? Infinity : signedDist(skinOne(p, M), o.ob)));
+      let prevD = restD, lastD = null; const band = 0.003 * scale;
+      const boneIndex = j => F.joints.indexOf(j) >= 0 ? F.joints.indexOf(j) : (f === "thumb" ? -1 : 0);
+      // the first bone (from the knuckle out) whose skin is in contact in this pose, or -1
+      const touching = (b) => {
+        turnsFor(skel, shape, { [f]: b }, turns); M = skinMats(skel, H.poseWorlds(skel, turnsArray(skel, turns)));
+        const si = obs.findIndex(o => o.self); if (si >= 0) obs[si] = selfObs(M);
+        let first = -1; lastD = test.map(() => obs.map(() => Infinity));
+        test.forEach((p, i) => {
+          const q = skinOne(p, M);
+          obs.forEach((o, oi) => {
+            if (skip(o, p)) return;
+            const r0 = restD[i][oi], d0 = prevD[i][oi], d = signedDist(q, o.ob); lastD[i][oi] = d;
+            if (!isFinite(d)) return;
+            // contact: within half a millimetre (closer than it was at rest, for skin that already touched), or the
+            // point went through a face since the last pose taken (the side changed while both were near it)
+            const near = Math.abs(d) < Math.min(eps, Math.abs(r0) * 0.5), crossed = isFinite(d0) && Math.abs(d0) < band && Math.abs(d) < band && (d0 > 0) !== (d > 0);
+            if (near || crossed) { const k = Math.max(0, boneIndex(p.lead)); if (first < 0 || k < first) first = k; }
+          });
+        });
+        return first;
+      };
+      const step = BRK === "bigstep" ? 10 : 2;
+      for (let guard = 0; guard < 400 && frozen.some(x => !x); guard++) {
+        const next = cur.map((b, k) => frozen[k] ? b : Math.min(lim[k], b + step * share[k]));
+        for (let k = 0; k < next.length; k++) if (!frozen[k] && share[k] <= 0) { frozen[k] = true; why[k] = "limit"; }
+        const hit = obs.length ? touching(next) : -1;
+        if (hit < 0) {
+          if (lastD) prevD = lastD;
+          for (let k = 0; k < next.length; k++) { cur[k] = next[k]; if (!frozen[k] && cur[k] >= lim[k] - 1e-9) { frozen[k] = true; why[k] = "limit"; } }
+          continue;
+        }
+        // back off and halve the step six times: the last free place, to a few hundredths of a degree
+        let lo = 0, hi = 1, hitAt = hit;
+        if (BRK !== "bigstep") for (let h = 0; h < 6; h++) {
+          const mid = (lo + hi) / 2, b = cur.map((c, k) => c + (next[k] - c) * mid), t = touching(b);
+          if (t < 0) { lo = mid; prevD = lastD; } else { hi = mid; hitAt = t; }
+        } else lo = 1; // the break: takes the whole step, into the skin
+        for (let k = 0; k < cur.length; k++) cur[k] = cur[k] + (next[k] - cur[k]) * lo;
+        for (let k = 0; k <= Math.min(hitAt, cur.length - 1); k++) if (!frozen[k]) { frozen[k] = true; why[k] = "touch"; }
+      }
+      bends[f] = cur; stops[f] = why; turnsFor(skel, shape, { [f]: cur }, turns); done.push(f);
+    }
+    return { recipe: recipeId, side, bends, rest, stops, turns, shape };
+  }
+  function clampLimit(table, f, k, b) { return BRK === "overlimit" ? b : Math.min(b, table.limits[f][k]); }
+
+  // the skin of one hand's fingers in a pose (for the checks and the page's lit points)
+  function fingerSkin(body, side, turns) {
+    const skel = body.skel, ch = body.hands[side].chains, joints = [].concat(...Object.values(ch));
+    const M = skinMats(skel, H.poseWorlds(skel, turnsArray(skel, turns || new Map())));
+    return pointsOf(body, joints).map(p => ({ lead: p.lead, mesh: p.m.name, v: p.v, at: skinOne(p, M) }));
+  }
+  // how deep any of a hand's finger skin sits inside its palm or another finger (the fit check): the deepest
+  // crossing compared with rest, in the file's units
+  function deepest(body, side, turns) {
+    const skel = body.skel, shape = handShape(body, side), ch = body.hands[side].chains, scale = shape.width / 0.08, cell = 0.006 * scale;
+    const M0 = skinMats(skel, H.poseWorlds(skel, new Array(skel.count))), M = skinMats(skel, H.poseWorlds(skel, turnsArray(skel, turns)));
+    let worst = 0, where = null;
+    for (const f of ["index", "middle", "ring", "pinky"]) {
+      const F = shape.fingers[f], palm = obstacle(body, [shape.hand, ch.thumb[0]], F.bones, M, cell), palm0 = obstacle(body, [shape.hand, ch.thumb[0]], F.bones, M0, cell);
+      for (const p of pointsOf(body, F.bones.slice(1))) {
+        const r = signedDist(skinOne(p, M0), palm0), d = signedDist(skinOne(p, M), palm);
+        if (isFinite(r) && isFinite(d) && r > 0 && d < 0 && -d > worst) { worst = -d; where = f; }
+      }
+    }
+    return { depth: worst, finger: where };
+  }
+
+  // a 3x3 turn as a quaternion [x, y, z, w]
+  function quatOf(m) {
+    const c = axes(m), m00 = c[0][0], m10 = c[0][1], m20 = c[0][2], m01 = c[1][0], m11 = c[1][1], m21 = c[1][2], m02 = c[2][0], m12 = c[2][1], m22 = c[2][2];
+    const tr = m00 + m11 + m22; let x, y, z, w;
+    if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; w = s / 4; x = (m21 - m12) / s; y = (m02 - m20) / s; z = (m10 - m01) / s; }
+    else if (m00 > m11 && m00 > m22) { const s = Math.sqrt(1 + m00 - m11 - m22) * 2; w = (m21 - m12) / s; x = s / 4; y = (m01 + m10) / s; z = (m02 + m20) / s; }
+    else if (m11 > m22) { const s = Math.sqrt(1 + m11 - m00 - m22) * 2; w = (m02 - m20) / s; x = (m01 + m10) / s; y = s / 4; z = (m12 + m21) / s; }
+    else { const s = Math.sqrt(1 + m22 - m00 - m11) * 2; w = (m10 - m01) / s; x = (m02 + m20) / s; y = (m12 + m21) / s; z = s / 4; }
+    const l = Math.hypot(x, y, z, w); return [x / l, y / l, z / l, w / l];
+  }
+  // the clip's keys: for each turned bone, its node and the local rotation it takes (its rest rotation, then the turn)
+  function clipKeys(body, turns) {
+    const skel = body.skel, json = body.g.json, out = [];
+    for (const [j, T] of turns) {
+      const node = skel.nodes[j], L = G.nodeLocal(json.nodes[node]);
+      out.push({ node, bone: skel.names[j], rotation: quatOf(BRK === "clipframe" ? G.mul(T, L) : G.mul(L, T)) });
+    }
+    // the breaks: a twist or a helper bone keyed too (only main bones may be)
+    for (const [brk, re] of [["keytwist", /^upperarm_twist_01_r$/], ["keyhelper", /^h_/]]) if (BRK === brk) {
+      const j = skel.names.findIndex(n => re.test(n)); if (j >= 0) out.push({ node: skel.nodes[j], bone: skel.names[j], rotation: quatOf(G.nodeLocal(json.nodes[skel.nodes[j]])) });
+    }
+    return out.sort((a, b) => a.node - b.node);
+  }
+
+  // the grip as data, for the file's extras and grip.json: each posed hand's grip, bends and the turns the clip holds
+  function describe(body, poses) {
+    const out = { tool: "MeshGrip", version: 1, hands: {} };
+    for (const s of ["r", "l"]) {
+      const p = poses && poses[s]; if (!p) continue;
+      const keys = clipKeys(body, BRK === "jsonstale" ? new Map() : p.turns);
+      out.hands[s] = { grip: p.recipe, bends: p.bends, units: "degrees from straight, measured against the hand's own shape; fingers [MCP, PIP, DIP], thumb [MCP, IP]",
+        turns: keys.map(k => ({ bone: k.bone, rotation: k.rotation.map(x => Math.round(x * 1e7) / 1e7) })) };
+    }
+    return out;
+  }
+  // a table's problems: a recipe without a source, a limit without one
+  function tableProblems(table) {
+    const out = [], known = new Set(Object.keys(table.sources).concat(["limits", "contactpose"]));
+    for (const r of table.recipes) {
+      if (r.missing) continue;
+      const src = (r.source || "").split(/[ (]/)[0];
+      if (BRK !== "nosource" && !known.has(src)) out.push(r.id + " has no source");
+    }
+    for (const f in table.limits) table.limits[f].forEach((l, k) => { const s = table.limitSources[f] && table.limitSources[f][k]; if (!(l > 0) || !known.has(s === "contactpose_p95" ? "contactpose_p95" : s)) out.push(f + " limit " + k + " has no source"); });
+    return out;
+  }
+
+  const api = { skinOne, describe, tableProblems, handShape, turnsFor, turnsArray, poseHand, fingerSkin, deepest, clipKeys, quatOf, turnMatrix, hingeAngle, signedDist, obstacle, FINGERS };
+  if (isNode) module.exports = api;
+  if (root) root.PoseCore = api;
+})(typeof window !== "undefined" ? window : typeof globalThis !== "undefined" ? globalThis : this);
