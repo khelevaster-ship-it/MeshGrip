@@ -87,7 +87,9 @@
   // world matrices for a pose: local turns (joint -> 4x4 applied after its rest local) on top of the file's pose
   function poseWorlds(skel, turns) {
     const J = skel.count, local = [], out = new Array(J);
-    for (let i = 0; i < J; i++) { const p = skel.parent[i], L = p >= 0 ? G.mul(G.invert(skel.world[p]), skel.world[i]) : skel.world[i]; local.push(turns && turns[i] ? G.mul(L, turns[i]) : L); }
+    // (each joint's rest local, worked out once per skeleton and kept: the same numbers every call)
+    if (!skel._restLocal || skel._restLocal.of !== skel.world) { const R = []; for (let i = 0; i < J; i++) { const p = skel.parent[i]; R.push(p >= 0 ? G.mul(G.invert(skel.world[p]), skel.world[i]) : skel.world[i]); } R.of = skel.world; Object.defineProperty(skel, "_restLocal", { value: R, writable: true, configurable: true, enumerable: false }); }
+    for (let i = 0; i < J; i++) { const L = skel._restLocal[i]; local.push(turns && turns[i] ? G.mul(L, turns[i]) : L); }
     const visit = i => out[i] || (out[i] = skel.parent[i] >= 0 ? G.mul(visit(skel.parent[i]), local[i]) : local[i]);
     for (let i = 0; i < J; i++) visit(i);
     return out;

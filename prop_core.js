@@ -146,7 +146,9 @@
     if (sr.fist && !loose && hand.middleTip) {
       const aim = sub(hand.middleTip, hand.middle), fl = nz(sub(aim, mul(F.n, dot(aim, F.n)))); let best = null;
       for (let a = -40; a <= 45; a += 1) { const r = a * DEG, Dv = add(mul(F.a, Math.cos(r)), mul(F.f, Math.sin(r))), e = Math.abs(dot(nz(Dv), fl)); if (!best || e < best.e) best = { e, a }; }
-      sl = best.a * DEG; report.slant = best.a;
+      sl = best.a * DEG; report.slant = best.a; report.square = best.a;
+      // (the hold's line-up step may ask for its own slant: the grip along the closed fingers' middle joints)
+      if (opts.slant !== undefined) { sl = opts.slant * DEG; report.slant = opts.slant; }
     }
     // a pistol: of the slants measured hands hold a handle at (5th to 95th percentile), the one that lets the frame lie
     // along the index finger (the frame's angle to the grip is the pistol's own)

@@ -156,12 +156,21 @@
         tris.push([at(a), at(b), at(c)]);
       }
     }
-    return gridOf(tris, cell);
+    return gridOf(tris, cell, undefined, true);
   }
   // triangles in a bucket grid: each cell lists the faces within one cell of it, so near(p) holds every face closer
   // to p than a cell (and some further)
-  function gridOf(tris, cell, reach) {
+  // (lazy: each cell's list is found the first time a point asks for it, the same faces in the same order; for the
+  // small skin obstacles rebuilt at every step of a closing finger, where most cells are never asked for)
+  function gridOf(tris, cell, reach, lazy) {
     const grid = new Map(), key = (i, j, k) => ((i + 65536) * 131072 + (j + 65536)) * 131072 + (k + 65536), band = reach || cell;
+    if (lazy) {
+      const n = tris.length, lo = new Int32Array(3 * n), hi = new Int32Array(3 * n);
+      tris.forEach((T, ti) => { for (let d = 0; d < 3; d++) { lo[3 * ti + d] = Math.floor((Math.min(T[0][d], T[1][d], T[2][d]) - band) / cell); hi[3 * ti + d] = Math.floor((Math.max(T[0][d], T[1][d], T[2][d]) + band) / cell); } });
+      return { tris, grid, cell, near(p) { const i = Math.floor(p[0] / cell), j = Math.floor(p[1] / cell), k = Math.floor(p[2] / cell), kk = key(i, j, k); let l = grid.get(kk);
+        if (l === undefined) { l = []; for (let t = 0; t < n; t++) if (i >= lo[3 * t] && i <= hi[3 * t] && j >= lo[3 * t + 1] && j <= hi[3 * t + 1] && k >= lo[3 * t + 2] && k <= hi[3 * t + 2]) l.push(t); grid.set(kk, l); }
+        return l; } };
+    }
     tris.forEach((T, ti) => {
       const lo = [0, 1, 2].map(d => Math.floor((Math.min(T[0][d], T[1][d], T[2][d]) - band) / cell)), hi = [0, 1, 2].map(d => Math.floor((Math.max(T[0][d], T[1][d], T[2][d]) + band) / cell));
       for (let i = lo[0]; i <= hi[0]; i++) for (let j = lo[1]; j <= hi[1]; j++) for (let k = lo[2]; k <= hi[2]; k++) { const kk = key(i, j, k); if (!grid.has(kk)) grid.set(kk, []); grid.get(kk).push(ti); }
@@ -259,7 +268,12 @@
     // already closed beside it (or its limit). The thumb goes last and lands on the fingers.
     const scale = shape.width / 0.08, eps = 0.001 * scale, cell = 0.006 * scale, ch = body.hands[side].chains;
     const done = [], shares = {}, spreads = {}; let thumbBase = null;
-    const palmC = head(skel.world[shape.hand]), propOb = opts && opts.prop && opts.prop.tris && opts.prop.tris.length ? propObstacle(opts.prop.tris, palmC, 0.25 * scale, 0.002 * scale) : null; // (a fine grid: only faces within 2 mm are ever asked for)
+    // (only the prop's faces the hand can reach are kept: within the farthest resting fingertip's distance of the palm's
+    // centre, and 2 cm more; a sword's blade beyond it is not cut up and gridded for every try)
+    const palmC = mulv(add(head(skel.world[shape.hand]), head(skel.world[shape.fingers.middle.bones[0]])), 0.5);
+    let reach = 0; for (const g of FINGERS) { const t = body.hands[side].tips[g] && body.hands[side].tips[g].at; if (t) reach = Math.max(reach, len(sub(t, palmC))); }
+    reach = reach ? reach + 0.02 * scale : 0.25 * scale;
+    const propOb = opts && opts.prop && opts.prop.tris && opts.prop.tris.length ? propObstacle(opts.prop.tris, palmC, reach, 0.002 * scale) : null; // (a fine grid: only faces within 2 mm are ever asked for)
     for (const f of FINGERS) {
       // it closes toward the clinical active range; nothing ever passes the joint limits
       // (a recipe may name its own targets, as the checks' test recipes do; the limits still hold)

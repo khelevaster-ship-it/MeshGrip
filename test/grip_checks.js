@@ -12,6 +12,7 @@ const BREAKS = {
   loosefist: "a handle is seated at the median slant with a pommel or guard holding it out of the palm (it rests on the fingertips)",
   thumbblocked: "the thumb is stopped by the handle on its way across and lies along it, not over the fingers",
   edgeroll: "a blade is not turned about its handle: its edges do not run along the forearm",
+  jointline: "a fist's handle stays square to the middle finger, not along the line of the closed fingers' middle joints",
   thumbroll: "the thumb's first bone is not turned on its own length (it cannot curl over the index finger on the man)",
 };
 module.exports = { BREAKS };
@@ -125,5 +126,13 @@ const gain = (p, f, k) => p.bends[f][k] - p.rest[f][k], DATA = path.join(__dirna
     const flatD = v => nz(sub(v, D.map(x => x * dot(v, D)))), wide = flatD([M[0], M[1], M[2]]), arm = flatD(sub(h.hand.elbow, h.hand.wrist));
     const deg = Math.acos(Math.min(1, Math.abs(dot(wide, arm)))) * 180 / Math.PI; out.push({ ok: deg <= 20, text: who + side + " " + deg.toFixed(0) + " degrees" }); }
   check("edges along the arm: the test sword's edges run along the forearm, within 20 degrees, on both bodies (break edgeroll)", out.every(o => o.ok), out.map(o => o.text).join("; ")); }
+// 9. the grip along the fingers' middle joints (the owner's pins on sword try 2: the handle lies parallel to the line
+//    joining the little finger's and the index finger's middle joints, the fingers closed tight on it): on the test
+//    sword, within 10 degrees, on both bodies
+{ const sw = readProp(path.join(DATA, "test_sword.glb")), out = [];
+  for (const [who, side] of [["TOBB", "r"], ["BOY", "l"]]) { const h = hold(who, side, "sword", sw), W = H.poseWorlds(h.body.skel, P.turnsArray(h.body.skel, h.pose.turns)), ch = h.body.hands[side].chains;
+    const at = j => [W[j][12], W[j][13], W[j][14]], l = nz(sub(at(ch.pinky[1]), at(ch.index[1]))), D = nz(h.seat.report.axis), deg = Math.acos(Math.min(1, Math.abs(dot(l, D)))) * 180 / Math.PI;
+    out.push({ ok: deg <= 10 && !h.judge.blocked.length && h.judge.deep <= 0.0005, text: who + side + " " + deg.toFixed(0) + " degrees" + (h.repairs.length ? " (" + h.repairs.join("; ") + ")" : "") }); }
+  check("joint line: on the test sword the grip lies along the line of the closed fingers' middle joints, index to little finger, within 10 degrees, on both bodies (break jointline)", out.every(o => o.ok), out.map(o => o.text).join("; ")); }
 check("all: the checks ran in under a minute and a half", (Date.now() - t0) / 1000 < 90, ((Date.now() - t0) / 1000).toFixed(1) + " s");
 done();

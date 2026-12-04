@@ -5,12 +5,12 @@
 //   hold(body, side, hand, prop, recipe, table, opts) -> { seat, pose, tris, repairs, misses, notes, tries }
 //     prop: { P (Float32Array, world), tris (flat world corners, 9 a face), handle (point indices or null), faces (index triples) }
 //     opts: { clicked, set (fingers set by hand: { finger: { curl, spread } }) }
-// MESHGRIP_BREAK names: norepair missquiet
+// MESHGRIP_BREAK names: norepair missquiet jointline
 (function gripCoreSource(root) {
   "use strict";
   const BRK = (typeof process !== "undefined" && process.env && process.env.MESHGRIP_BREAK) || (root && root.MESHGRIP_BREAK) || "";
   const isNode = typeof module !== "undefined" && module.exports;
-  const P = isNode ? require("./pose_core.js") : root.PoseCore, C = isNode ? require("./prop_core.js") : root.PropCore;
+  const P = isNode ? require("./pose_core.js") : root.PoseCore, C = isNode ? require("./prop_core.js") : root.PropCore, H = isNode ? require("./hand_core.js") : root.HandCore;
   const WRAP = ["index", "middle", "ring", "pinky"], NAME = { thumb: "thumb", index: "index finger", middle: "middle finger", ring: "ring finger", pinky: "little finger" };
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
@@ -36,9 +36,20 @@
     out.score = 3 * out.blocked.length + 2 * out.miss.length + (out.deep > 0.0005 ? 2 : 0);
     return out;
   }
-  function hold(body, side, hand, prop, recipe, table, opts) {
-    opts = opts || {};
-    const tries = [attempt(body, side, hand, prop, recipe, table, {}, opts)]; let best = tries[0];
+  // How far the closed fingers' middle joints, the index finger's to the little finger's, run off the handle's line, in
+  // degrees across the palm (signed, as the seat's slant counts): a fist's handle lies along that line (the owner's
+  // review of sword try 2, pins on the middle joints of the index and little fingers)
+  function jointLineOff(body, side, a) {
+    const F = a.seat.report.frame, ch = body.hands[side].chains, W = H.poseWorlds(body.skel, P.turnsArray(body.skel, a.pose.turns));
+    const at = j => [W[j][12], W[j][13], W[j][14]], l = sub(at(ch.pinky[1]), at(ch.index[1])), D0 = a.seat.report.axis || a.seat.report.target, D = (n => [D0[0] / n, D0[1] / n, D0[2] / n])(Math.sqrt(dot(D0, D0)));
+    const ang = v => Math.atan2(dot(v, F.f), dot(v, F.a)) * 180 / Math.PI;
+    let d = ang(l) - ang(D); while (d > 90) d -= 180; while (d < -90) d += 180;
+    const ll = Math.sqrt(dot(l, l)), across = Math.acos(Math.min(1, Math.abs(dot(l, D)) / ll)) * 180 / Math.PI;
+    return { off: d, across };
+  }
+  // one hold at a given seat setting, with the automatic repairs
+  function holdAt(body, side, hand, prop, recipe, table, base, opts) {
+    const tries = [attempt(body, side, hand, prop, recipe, table, base, opts)]; let best = tries[0];
     const better = a => a.judge.score < best.judge.score;
     // (a finger beside the end of a handle shorter than the hand cannot be helped by sliding or turning: no repair is
     // tried for that alone)
@@ -46,14 +57,34 @@
     if (best.judge.score > 0 && fixable(best) && BRK !== "norepair") {
       // 1. slide the hand toward the butt, within the room the handle leaves under the little finger
       const room = best.seat.report.room;
-      for (const k of [0.5, 1]) { if (!(room > 0.004) || best.judge.score === 0) break; const a = attempt(body, side, hand, prop, recipe, table, { slide: room * k }, opts); tries.push(a); if (better(a)) best = a; }
+      for (const k of [0.5, 1]) { if (!(room > 0.004) || best.judge.score === 0) break; const a = attempt(body, side, hand, prop, recipe, table, Object.assign({}, base, { slide: room * k }), opts); tries.push(a); if (better(a)) best = a; }
       // 2. turn a round handle about its own line (a recipe that sets the turn itself, a pistol or a shield, keeps it)
       const r = best.seat.report, round = r.thick > 0 && (r.broad || r.thick) < 1.3 * r.thick;
       if (best.judge.score > 0 && !recipe.seat.roll && round) for (const deg of [90, 45, 135]) {
         const a = attempt(body, side, hand, prop, recipe, table, Object.assign({}, best.settings, { roll: deg }), opts); tries.push(a); if (better(a)) best = a; if (best.judge.score === 0) break; }
     }
+    return { best, tries };
+  }
+  function hold(body, side, hand, prop, recipe, table, opts) {
+    opts = opts || {};
+    let { best, tries } = holdAt(body, side, hand, prop, recipe, table, {}, opts); const first = tries[0];
+    // a fist: the handle turned across the palm to lie along the closed fingers' middle joints, index to little finger
+    // (the owner's pins on sword try 2), kept where the hold is no worse and the joints lie closer to the line (break
+    // jointline: the handle stays square to the middle finger)
+    if (recipe.seat && recipe.seat.fist && BRK !== "jointline" && BRK !== "loosefist") {
+      const j0 = jointLineOff(body, side, best), s0 = best.seat.report.slant; best.seat.report.jointLine = j0.across; let bestLine = j0.across;
+      // (turned by the whole difference, by half or by a third; where the turned hand's index finger is then stopped by a
+      // guard, slid further down the handle by half or all of the room the turned seat leaves; done within 6 degrees)
+      // (and a thumb that had come over to the index finger, within a third of the hand's length, must still do so)
+      const L3 = best.seat.report.frame.L / 3, over = a => { const t = a.pose.thumbBase; return !!t && t.stop === "placed" && t.dist < L3; }, thumbWas = over(best);
+      const take = a => { tries.push(a); const j = jointLineOff(body, side, a).across; if (a.judge.score > best.judge.score || j >= bestLine || (thumbWas && !over(a))) return; a.seat.report.jointLine = j; best = a; bestLine = j; };
+      if (j0.across >= 6) for (const part of [1, 0.5, 0.35]) {
+        const set = { slant: s0 + j0.off * part }, a = attempt(body, side, hand, prop, recipe, table, set, opts); take(a);
+        const room = a.seat.report.room; if (a.judge.score > 0 && room > 0.004) for (const k of [0.5, 1]) take(attempt(body, side, hand, prop, recipe, table, Object.assign({ slide: room * k }, set), opts));
+        if (bestLine < 6) break; }
+    }
     const repairs = [];
-    if (best !== tries[0]) { const s = best.settings; if (s.slide) repairs.push("I moved the hand " + Math.round(s.slide * 1000) + " mm down the handle"); if (s.roll) repairs.push("I turned the prop " + s.roll + " degrees about its handle"); }
+    if (best !== first) { const s = best.settings; if (s.slide) repairs.push("I moved the hand " + Math.round(s.slide * 1000) + " mm down the handle"); if (s.roll) repairs.push("I turned the prop " + s.roll + " degrees about its handle"); }
     return Object.assign({}, best, { repairs, tries: tries.length, misses: misses(body, side, best, recipe, opts), notes: notes(best, recipe, table) });
   }
   // the misses left, each with its plain message (break missquiet: none are reported)

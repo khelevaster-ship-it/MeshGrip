@@ -171,3 +171,13 @@ Also found:
     mallet (its handle thickens toward the head: the index lies along it); and the pistol notes (the middle finger runs
     under the trigger guard instead of round the grip; the thumb should go round the far side below the slide; a second
     hold with the finger on the trigger).
+21. **The grip along the fingers' middle joints (the owner's pins on sword try 2).** Seen from the little finger's side,
+    the little finger stood off the grip: the handle, square to the middle finger, ran 11 degrees (man) and 14 (boy) off
+    the line joining the closed little and index fingers' middle joints, which is the line a real fist's handle lies
+    along. The hold now measures that line after closing and turns the handle across the palm toward it (by the whole
+    difference, half or a third; where the turned index finger then meets the cross, the hand slides further down the
+    handle), keeping a try only where nothing is worse and the thumb, if it was over the index finger, still is. On the
+    test sword: man 5 degrees (hand 15 mm further from the cross), boy 9. Each try closes the hand again, so to keep a
+    hold quick the skin obstacle a closing finger rebuilds at every step now fills its grid cells only when asked (the
+    same faces, found lazily) and each joint's rest frame is worked out once per skeleton: a hold takes about half as
+    long, and a sword hold with the line-up 5 to 9 s.
