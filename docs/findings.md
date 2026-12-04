@@ -73,3 +73,43 @@ Also found:
     are the fixed ones. With them the fist's fingertips reach 58 to 83% of the way from wrist to knuckles (were 79 to
     100%), the fingers close to their limits, and the torn skin is gone. The thumb needs to stand further out of the palm
     to pass over the closed fingers: it may go to the thumb base's clinical limit (70 degrees, AAOS), and does (62 to 67).
+13. **Where a handle lies in the palm (stage 5, 4 Dec).** ContactPose gives each grasp's joints and the object's mesh in
+    one frame, so the handle's line can be read in the hand's own frame (`tools/measure_seat.py`, 44 to 50 hands an
+    object). Across the palm from the little finger to the index, a hammer's handle slants 31 degrees up toward the
+    fingers (5th to 95th percentile 14 to 43), leaves the palm plane by 4, and its working end points past the index
+    side; a knife slants 39, a cup 8. The handle's line passes 0.14 hand lengths toward the little finger and 0.19 up
+    from the palm's centre. The measured thickness where the hand holds it (hammer 29 mm, knife 20, cup 74) is what a
+    prop more than 3 times off is sized to. The mug and the water bottle are held by the body or a side handle, so
+    their slant spreads over half a circle: they are kept as data and no recipe takes them.
+    The depth is not taken from the data (its palm is a joint line, not skin): the prop is pushed in along the palm's
+    normal until it is within 1 mm of the figure's own palm skin, sampled from the hand bone's triangles every 2 mm
+    (its points alone are too far apart: the handle sank 10 mm between them).
+    **Not measured yet: the turn about the handle's own line** (which way a hammer's head faces). The seat takes the
+    shortest turn onto the measured line, so a head can face up or down. Stage 6 can read it from the same grasps
+    (the head's direction against the palm's normal) if the closed fingers show it matters.
+14. **Closing on a prop (stage 6, 4 Dec).** The fingers close by the fist's own engine (bone by bone from the knuckle
+    out, 2 degree steps, halved six times at a touch), with the prop's faces added to what they stop on. Three things
+    differ from the fist:
+    - **The ratio is measured.** Each finger shares its curl over its joints as the measured hands holding the recipe's
+      reference objects do (the ContactPose medians), not by each joint's range, so a sword grip bends the middle joint
+      most, as real grips do.
+    - **Every bone's skin meets the prop**, the first bone's too (it does not meet the palm, which it is joined to).
+    - **A line test.** Between two steps, each skin point's path is tested against the prop's faces, so a blade or a
+      cup's rim cannot be stepped over. On the test figures the skin points are so close together that a sheet with no
+      thickness is caught even without it; the line test is checked on its own (a 3 mm step through a sheet).
+    On a round 30 mm handle the man's right hand bends middle, ring and little fingers within about 10 degrees of the
+    measured hammer grips' medians at the first two joints (middle 60 and 83 against 61 and 86); the index closes less
+    (20 and 27 against 43 and 65), because the handle's measured slant brings it to the index side first and that
+    finger stops where its skin meets it. Thicker handles close the fingers less: summed over the four fingers, 815
+    degrees on a 16 mm handle down to 503 on a 50 mm one. A 100,000-face prop is seated and held in about 1.2 to 1.5 s
+    in node: its faces near the hand are thinned to under 50,000 (corners merged at about the faces' own size) and put
+    in a 2 mm grid; the seat's push toward the palm now steps by the gap left instead of half a millimetre at a time.
+15. **Two cases left for stage 7's short and thick handles (4 Dec).**
+    - **A guard on a short grip.** The hand slides down a sword's grip until the cross is past the index finger's side,
+      as far as that finger reaches round the grip (the finger lies slanted to the grip, at the measured 31 degrees).
+      On the test sword (a 10 cm grip) that leaves the little finger at the pommel and the index finger still against
+      the cross, a few millimetres into it from the start, so it stays straight. Real hands hold a short grip squarer
+      across the palm, or with the index finger over the cross; that is the short-handle case.
+    - **The thumb in a thick handle's way.** On the owner's mallet (a 58 mm handle) the resting thumb's tip already sits
+      3.5 mm inside the handle when the handle meets the palm, so closing cannot take it out. The thumb needs to stand
+      out of the way first; that is the thick-handle case. The four fingers close on it as they should.

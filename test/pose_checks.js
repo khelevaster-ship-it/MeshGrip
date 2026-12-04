@@ -59,7 +59,7 @@ for (const [who, file] of [["child", F.BOY], ["man (Tobb)", F.TOBB]]) {
   check(who + ": the fist closes every finger at least two-thirds of its range", ["index", "middle", "ring", "pinky"].every(f => fist.bends[f][0] > 50 && fist.bends[f][1] > 55), JSON.stringify(fist.bends).slice(0, 120));
   const xf = crossings(body, "r", fist);
   check(who + ": in the fist no skin passes through the palm, a finger or its own finger (replayed in small steps)", xf.length === 0, xf.length + " crossings " + JSON.stringify(xf.slice(0, 2)));
-  // the fist's thumb folds over the fingers (Joel, 4 Dec): its first bone turned across the palm, no further out to the
+  // the fist's thumb folds over the fingers (the owner, 4 Dec): its first bone turned across the palm, no further out to the
   // side than measured hands go, and the thumb's tip lies on the middle bones of the index and middle fingers
   { const sh = fist.shape, sk = P.fingerSkin(body, "r", fist.turns), Fi = sh.fingers, at = b => sk.filter(x => x.lead === b).map(x => x.at);
     const mid = at(Fi.index.bones[1]).concat(at(Fi.middle.bones[1])), tip = at(Fi.thumb.bones[2]); let gap = Infinity;

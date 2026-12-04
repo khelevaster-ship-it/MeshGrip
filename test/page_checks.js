@@ -11,6 +11,7 @@ const BREAKS = {
   pickup: "a click on the prop does not pick it up", handclick: "a click on a hand does not put the prop in it", undoseat: "putting the prop in a hand cannot be undone",
   remember: "nothing is kept in the browser", exportside: "the export puts the prop on the other hand",
   poseclick: "the Fist button does nothing", undopose: "a hand shape cannot be undone", rememberpose: "the hand shape is not kept in the browser",
+  seatpage: "the page seats the prop as it came (no recipe)", closepage: "the hand stays open on the prop", clickrepair: "a click on an unsure prop picks it up instead of setting its handle",
   zipsort: "a dropped zip is refused, not sorted", zipcopy: "the paired Handle is not put in the prop",
   zipbones: "the zip's figure carries the prop's nodes (Unreal makes them extra bones)", socketoff: "the prop's own file is not placed for the socket",
 };
@@ -34,6 +35,9 @@ const EDITS = {
   undopose: ["app.js", "    pushUndo();\n    if (recipe === \"fist\")", "    if (recipe === \"fist\")"],
   rememberpose: ["app.js", "pose: S.pose ? { r: S.pose.r && S.pose.r.recipe, l: S.pose.l && S.pose.l.recipe } : null, at:", "pose: null, at:"],
   zipbones: ["app.js", "files[base + \"_gripped.glb\"] = GlbCore.addClip(r.g, { name: \"grip\", keys, extras: json }); // again", "files[base + \"_gripped.glb\"] = GlbCore.addClip(GlbCore.parse(await exportBytes()), { name: \"grip\", keys, extras: json }); // again"],
+  seatpage: ["app.js", "if (recipe && !S.noSeat && window.PropCore) {", "if (false) {"],
+  closepage: ["app.js", "if (!rec || rec.missing || !rec.toward || S.noClose) return;", "return;"],
+  clickrepair: ["app.js", "if (ph && S.prop.seat && S.prop.seatReport && !S.prop.seatReport.sure && !S.noClickRepair) {", "if (false) {"],
   zipsort: ["app.js", "if (/\\.zip$/i.test(f.name) && !S.noZip) {", "if (false) {"],
   zipcopy: ["app.js", "await openProp(files[it.name], it.handle ? files[it.handle] : null);", "await openProp(files[it.name], null);"],
   socketoff: ["app.js", "socket.clone().invert().multiply(place).toArray()", "place.toArray()"],
@@ -41,7 +45,7 @@ const EDITS = {
 // the page in a temporary folder, with the break's edit made there (the real files are never touched)
 function copyPage() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "meshgrip-"));
-  for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "hand_core.js", "pose_core.js", "grip_table.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js", "labels.js", "held_core.js"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
+  for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "hand_core.js", "pose_core.js", "grip_table.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js", "labels.js", "held_core.js", "prop_core.js"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
   for (const d of ["vendor", "test_model"]) { fs.mkdirSync(path.join(tmp, d)); for (const f of fs.readdirSync(path.join(DIR, d))) fs.copyFileSync(path.join(DIR, d, f), path.join(tmp, d, f)); }
   if (B && EDITS[B]) { const [f, a, b] = EDITS[B], p = path.join(tmp, f), s = fs.readFileSync(p, "utf8"); if (!s.includes(a)) throw new Error("break " + B + " found nothing to change"); fs.writeFileSync(p, s.replace(a, b)); }
   return tmp;
@@ -93,9 +97,10 @@ function copyPage() {
     await page.waitForFunction(() => window.__meshgrip.pose && window.__meshgrip.pose.r && window.__meshgrip.pose.r.recipe === "fist", null, { timeout: 30000 }).catch(() => {});
     const st = await page.textContent("#poseStatus"), nT = await turnedBones();
     check("Fist on the right hand turns its 15 thumb and finger bones on screen, and the card says so", nT === 15 && /Fist on the right hand/.test(st), nT + " bones; " + st);
-    await page.focus("#view"); await page.keyboard.press("Control+z"); const nU = await turnedBones(), seatU = await page.evaluate(() => window.__meshgrip.prop.seat && window.__meshgrip.prop.seat.side);
-    await page.keyboard.press("Control+y"); const nR = await turnedBones();
-    check("Ctrl+Z opens the hand again (the sword stays in it), Ctrl+Y closes it", nU === 0 && seatU === "r" && nR === 15, nU + " then " + nR + ", sword in " + seatU);
+    const gripOf = () => page.evaluate(() => window.__meshgrip.pose.r && window.__meshgrip.pose.r.recipe);
+    await page.focus("#view"); await page.keyboard.press("Control+z"); const nU = await turnedBones(), gU = await gripOf(), seatU = await page.evaluate(() => window.__meshgrip.prop.seat && window.__meshgrip.prop.seat.side);
+    await page.keyboard.press("Control+y"); const nR = await turnedBones(), gR = await gripOf();
+    check("Ctrl+Z gives the hand back its grip on the sword (the sword stays in it), Ctrl+Y makes the fist again", gU === "sword" && nU === 15 && seatU === "r" && gR === "fist" && nR === 15, gU + " " + nU + " then " + gR + " " + nR + ", sword in " + seatU);
     // the zip: the figure with nothing added (Unreal makes a hung prop into bones), the prop alone, where to attach it
     const z = await page.evaluate(async () => { const { files, json } = await window.__meshgripApi.exportFiles(); const b64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); };
       const out = { names: Object.keys(files), json }; for (const n of out.names) { const k = (n.match(/_(gripped|seated|with_prop)\.glb$/) || [])[1]; if (k) out[k] = b64(files[n]); } return out; });
@@ -156,6 +161,36 @@ function copyPage() {
         return { figure: S.figure && S.figure.name, prop: S.prop && S.prop.name, label: S.prop && S.prop.label, grip: S.prop && S.prop.grip, handles, kids: S.prop ? S.prop.object.children.length : 0, toast: document.getElementById("toast").textContent }; });
       check("a zip of pieces: the figure and the Sword open, its Handle in the same prop; the Belt is left out as worn and the card says so",
         zr.figure === "Tobb.glb" && zr.prop === "Tobb_Sword.glb" && zr.label === "Sword" && zr.grip === "sword" && zr.kids === 2 && zr.handles > 0 && /Opened Sword with its handle/.test(zr.toast) && /worn[^.]*Belt/.test(zr.toast), JSON.stringify(zr)); }
+    // stage 5 seating: the zip's Sword went into the right hand turned onto the palm's line by its Handle piece; an even
+    // Club with no Handle says it is unsure, and one click on it sets the handle there
+    { await page.evaluate(() => window.__meshgripApi.seat("r"));
+      const sw = await page.evaluate(() => { const p = window.__meshgrip.prop, r = p.seatReport; return r ? { recipe: r.recipe, from: r.from, sure: r.sure, text: document.getElementById("propStatus").textContent } : null; });
+      check("seat: the Sword is seated by the sword recipe, by its Handle piece, and the card says the grip", !!sw && sw.recipe === "sword" && sw.from === "piece" && sw.sure && /Sword grip/.test(sw.text) && /Handle piece/.test(sw.text), JSON.stringify(sw));
+      // stage 6: the test sword on its own (its own Handle piece; the zip's Handle above is a copy of the whole sword) goes in
+      // the right hand, which closes on it, and the card names the fingers on the prop
+      await page.setInputFiles("#modelInput", path.join(__dirname, "data", "test_sword.glb")); await page.waitForFunction(() => window.__meshgrip.prop && window.__meshgrip.prop.name === "test_sword.glb", null, { timeout: 20000 }).catch(() => {});
+      await page.evaluate(() => window.__meshgripApi.seat("r"));
+      const hd = await page.evaluate(() => { const p = window.__meshgrip.pose.r; return p ? { recipe: p.recipe, on: p.fit ? Object.keys(p.fit.touch).filter(f => p.fit.touch[f]) : [], deep: p.fit && p.fit.deepest, text: document.getElementById("poseStatus").textContent } : null; });
+      check("held: the right hand closes on the test sword, at least three fingers on it, and the card says which (break closepage)", !!hd && hd.recipe === "sword" && hd.on.length >= 3 && /Touching the prop/.test(hd.text), JSON.stringify(hd));
+      const V = [], Fc = []; for (let x = 0; x <= 40; x += 2) for (let k = 0; k < 12; k++) { const a = k / 12 * 2 * Math.PI; V.push("v " + (x / 100).toFixed(3) + " " + (0.015 * Math.cos(a)).toFixed(4) + " " + (0.015 * Math.sin(a)).toFixed(4)); }
+      for (let i = 0; i < 20; i++) for (let k = 0; k < 12; k++) { const a = i * 12 + k + 1, b = i * 12 + (k + 1) % 12 + 1; Fc.push("f " + a + " " + (b + 12) + " " + b, "f " + a + " " + (a + 12) + " " + (b + 12)); }
+      fs.writeFileSync(path.join(tmp, "Club.obj"), "o Club\n" + V.join("\n") + "\n" + Fc.join("\n") + "\n");
+      await page.setInputFiles("#modelInput", path.join(tmp, "Club.obj")); await page.waitForFunction(() => window.__meshgrip.prop && window.__meshgrip.prop.name === "Club.obj", null, { timeout: 20000 }).catch(() => {});
+      await page.evaluate(() => window.__meshgripApi.seat("r")); await page.waitForTimeout(200);
+      const un = await page.evaluate(() => { const r = window.__meshgrip.prop.seatReport, el = document.getElementById("unsureNote"); return { sure: r && r.sure, note: el ? el.textContent : "" }; });
+      // a click on the bar, near its end away from the hand
+      const tgt = await page.evaluate(() => { const S = window.__meshgrip, box = new THREE.Box3().setFromObject(S.prop.object), h = window.__meshgripApi.handPlaces().find(x => x.side === "r");
+        let best = null; S.prop.object.traverse(o => { if (!o.isMesh) return; const a = o.geometry.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); const d = v.distanceTo(h.palm); if (!best || d > best.d) best = { d, p: v.toArray() }; } });
+        // aim between the far end and the bar's middle, on its line
+        const c = box.getCenter(new THREE.Vector3()), q = new THREE.Vector3(...best.p).lerp(c, 0.35); const o = window.__meshgripApi.orbit(); o.target.copy(q); o.dist = 0.6; window.__meshgripApi.rotateBy(0, 0); return q.toArray(); });
+      await page.waitForTimeout(200);
+      // the point a little in from the very end, on the side facing the camera: aim at the bar's middle line there
+      const sp = await page.evaluate(p => window.__meshgripApi.screenOf(new THREE.Vector3(...p)), tgt);
+      await page.mouse.click(sp.x, sp.y); await page.waitForTimeout(300);
+      const fx = await page.evaluate(() => { const p = window.__meshgrip.prop, r = p.seatReport; return { from: r && r.from, sure: r && r.sure, holding: !!window.__meshgrip.hold, note: !!document.getElementById("unsureNote"), at: p.clickAt }; });
+      if (fx.holding) await page.keyboard.press("Escape");
+      check("unsure: a Club with no Handle and both ends alike says it is not sure, on the card", un.sure === false && /not sure/.test(un.note), JSON.stringify(un));
+      check("click: one click on the unsure prop sets its handle there and seats it again, sure (break clickrepair)", fx.from === "click" && fx.sure && !fx.note && !fx.holding, JSON.stringify(fx)); }
     check("no script errors", !errors.length, errors.join(" | "));
     if (!B) fs.copyFileSync(path.join(tmp, "view.png"), path.join(DIR, "docs", "img", "stage1_hands.png"));
     // the phone

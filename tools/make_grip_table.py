@@ -13,6 +13,7 @@ def load(p): return json.load(open(os.path.join(ROOT, p)))
 
 def main():
     table, pub, cp = load("grips/grip_table.json"), load("grips/reference/published.json"), load("grips/reference/contactpose.json")
+    seat_ref = load("grips/reference/contactpose_seat.json")
     # limits: per finger and joint, the larger of the active range and the 95th percentile over every ContactPose grasp
     limits, limit_src = {}, {}
     for f in FINGERS:
@@ -22,7 +23,7 @@ def main():
         limit_src[f] = ["aaos_hendriks_2020" if a >= b else "contactpose_p95" for a, b in zip(act, p95)]
     active = {f: list(pub["active_range"]["thumb"] if f == "thumb" else pub["active_range"]["fingers"]) for f in FINGERS}
     out = {"limits": limits, "limitSources": limit_src, "activeRange": active, "activeRangeSource": pub["active_range"]["source"], "sources": dict(pub["sources"]), "recipes": []}
-    out["sources"]["contactpose"] = cp["source"]
+    out["sources"]["contactpose"] = cp["source"]; out["sources"]["contactpose_seat"] = seat_ref["source"]
     for r in table["recipes"]:
         rec = {k: r[k] for k in ("id", "label", "hands", "stage") if k in r}
         rec["shape"] = r.get("shape", ""); rec["labels"] = r.get("labels", [])
@@ -47,6 +48,12 @@ def main():
                 # on a hand whose fingers close tight the thumb may have to stand further out of the palm to pass over
                 # them: it may go up to the clinical limit of the thumb base, never past it
                 rec["thumbBaseMax"] = pub["thumb_cmc_abduction_max"]["degrees"]; rec["thumbBaseMaxSource"] = pub["thumb_cmc_abduction_max"]["source"]
+        if r.get("seat"):
+            # where the handle lies in the palm: the median over the measured grasps of the named objects (tools/measure_seat.py)
+            ss = r["seat"]; objs = [seat_ref["objects"][o] for o in ss["from"]]
+            med = lambda k: round(sorted(o[k]["median"] for o in objs)[len(objs) // 2], 3)
+            rec["seat"] = {"slant": med("slant"), "tilt": med("tilt"), "where": [med("where_a"), med("where_f"), med("where_n")], "thick": med("thick"), "thickRange": [min(o["thick"]["p5"] for o in objs), max(o["thick"]["p95"] for o in objs)],
+                           "end": ss["end"], "carry": bool(ss.get("carry")), "from": ss["from"], "why": ss["why"], "source": "contactpose_seat"}
         if r.get("reference"):
             ref = [cp["grasps"][k] for k in r["reference"]]
             rec["reference"] = {f: [round(sorted(g[f]["median"][i] for g in ref)[len(ref) // 2], 1) for i in range(len(limits[f]))] for f in FINGERS}

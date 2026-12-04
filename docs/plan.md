@@ -1,6 +1,6 @@
 # MeshGrip v1 build plan
 
-> **Changed since this plan was written (4 Dec 2026, stages 2 and 3; details in docs/findings.md 6 to 10):**
+> **Changed since this plan was written (4 Dec 2026, stages 2 to 6; details in docs/findings.md 6 to 10):**
 > - **No photo session.** The hand numbers come from measured hands: ContactPose (2,306 grasps, 21 measured joints
 >   each, MIT data) for the held grips, Lee and Jung 2014 for the resting hand, the AAOS ranges for the limits.
 >   `tools/measure_contactpose.py` replaces `measure_grips.py`. Pistol and shield have no free measured source yet: greyed.
@@ -11,10 +11,18 @@
 >   rest place is unchanged (checked to a millionth).
 > - **The Export facing +X switch is not built in MeshGrip**: MeshTailor already has it, and MeshGrip copies the
 >   file's facing through. The breaks `nofacex` and `facexlossy` go with it.
-> - **The fist is tight (Joel, 4 Dec: "the finger tips touch the palm and the thumb bends down over the finger
+> - **The fist is tight (the owner, 4 Dec: "the finger tips touch the palm and the thumb bends down over the finger
 >   knuckles")**: the fingers close to their limits and stop where the skin meets the palm, another finger, or their own
 >   first bone; the thumb's base bone folds it across the palm (moved forward from stage 6, measured from ContactPose),
 >   and its last joint stops at 62 degrees, the most real grasps bend it (80, the textbook range, stretched its skin).
+> - **Seating is measured, not set by hand (stage 5)**: each recipe's line across the palm, its place and the handle's
+>   thickness come from ContactPose grasps of a like object (a hammer for the Sword and Staff grips, a knife for the
+>   Dagger, a cup for Wrap; `grips/reference/contactpose_seat.json`, docs/findings.md 13). The fingers stay open in
+>   stage 5 and close on the prop in stage 6. The turn about the handle's own line is not measured yet.
+> - **Closing on a prop (stage 6)** shares each finger's curl over its joints as measured hands holding the recipe's
+>   reference objects do (ContactPose medians) and tests every bone's skin against the prop, the first bone's too
+>   (docs/findings.md 14). The breaks `nolimit` and `nopalmstop` stay with the fist's checks (pose_checks), where they
+>   already are; `test_model_checks` waits for the final test model (stage 9).
 
 ## 1. Summary for the owner
 
@@ -645,13 +653,18 @@ Each stage ends with all earlier checks still passing, the README Proof table up
 
 **Later, in this order:**
 
+0. **Other skeletons first (the owner, 4 Dec):** Mixamo, AccuRIG and VRM figures, and the common humanoid rigs, found by
+   their hand and finger chains (by parents, as the game skeleton's are) so their hands can grip; the grip table is the
+   same. MeshTailor already reads these skeletons by their bone names (`rig_core.js`: MakeHuman, Mixamo, Unreal, Rigify,
+   VRM, Character Creator, 3ds Max), so MeshGrip shares that reader (synced and pinned like `labels.js`) and adds only
+   the finger chains, which MeshTailor does not need. This comes straight after the v1 release, ahead of everything below (it was item 7).
 1. **More recipes from the same table:** reverse dagger, bow, two pistols, lantern. This is data and photos, little code.
 2. **Twist and helper rules in the page.** `tools/skeleton_rules.py` ported and checked against it, so the two-hand preview matches the engine.
 3. **Draw and sheath.** A belt Knife from the dressed file moved to the hand and back, as two seats on one prop.
 4. **Short clips.** Open to grip and grip to open, as a few keys on the same main bones.
 5. **Gloves and sleeves.** Cloth cleared from the prop.
 6. **Arm and body help for two hands.** Clavicle and spine share; hands that slide.
-7. **Other skeletons.** Finger names mapped for Mixamo and the rest, then retargeting the grip table.
+7. (Other skeletons: moved to the top, item 0.)
 
 ## 15. Open questions for the owner
 

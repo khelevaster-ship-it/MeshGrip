@@ -85,7 +85,7 @@
         <li><b>Open a prop</b> (or drop it on the view). It waits beside the figure. <b>Click it</b> to pick it up, then <b>click a hand</b>: it goes into that hand. Click anywhere else to let go.</li>
         <li><b>Or drop a zip of pieces</b> from MeshShears or MeshTailor: the figure opens, then the item labelled for a hand (Sword, Dagger, Axe, Spear, Cup...) with its <b>Handle</b> piece, which is where the hand goes. Worn pieces (a belt, a tunic) are left out: they are fitted in MeshTailor.</li>
         <li><b>Hand shape</b>: pick a hand and press Open, Relaxed or Fist. The shapes come from measured hands; a fist closes the fingers onto the palm and folds the thumb down over them.</li>
-        <li><b>Export</b> gives a zip: your figure with nothing added to its skeleton (the hand shape as a clip), the prop on its own, and where to attach it on the hand bone, plus the figure with the prop on its hand for Blender. Nothing already in the file is changed. Turning the prop and closing the fingers on it come in later stages.</li>
+        <li><b>Export</b> gives a zip: your figure with nothing added to its skeleton (the hand shape as a clip), the prop on its own, and where to attach it on the hand bone, plus the figure with the prop on its hand for Blender. Nothing already in the file is changed. The prop is turned the way its kind is held and the fingers close on it; the clip holds that grip.</li>
       </ol>
       <button id="guideOk" class="primary">Got it</button>
     </div>
@@ -106,7 +106,7 @@
       <div class="row" id="poseSide" role="group" aria-label="Which hand"><button id="poseR" class="on" aria-pressed="true">Right hand</button><button id="poseL" aria-pressed="false">Left hand</button></div>
       <div class="row" id="poseButtons" style="margin-top:6px"><button id="poseOpen" disabled title="A flat hand">Open</button><button id="poseRelaxed" disabled title="The resting hand, from a study of 20 people">Relaxed</button><button id="poseFist" disabled title="A tight fist: fingertips on the palm, the thumb folded over the fingers">Fist</button><button id="poseRest" disabled title="The hand as it came in the file">As it came</button></div>
       <div id="poseStatus" class="sub" style="margin-top:6px"></div>
-      <div class="soon">Turning the prop the right way and closing the fingers on it come in later stages.</div>
+      <div class="soon">A prop put in a hand is turned the way its kind is held, and the fingers close on it. Two hands on one prop come later.</div>
     </section>
     <details class="card" id="pinNotes" open></details>
     <details class="card" id="displayOpts">
@@ -133,6 +133,7 @@
 <script src="skeleton_names.js"></script>
 <script src="labels.js"></script>
 <script src="held_core.js"></script>
+<script src="prop_core.js"></script>
 <script src="pin_notes.js"></script>
 <script src="app.js"></script>
 </body>

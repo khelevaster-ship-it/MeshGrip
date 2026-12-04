@@ -85,7 +85,8 @@
   "contactpose_p95": "The 95th percentile bend over all 50 ContactPose grasps (grips/reference/contactpose.json): real hands round real objects bend this far, which is more than the clinical active range in some joints.",
   "contactpose_thumb_base": "Where the thumb's first bone points in the palm's frame over all 2,597 ContactPose hands (grips/reference/contactpose.json, thumb_base): the fist folds it as far into the palm (95th percentile, palmar) and as close to the index finger (5th percentile, side) as measured hands go.",
   "aaos_1965": "American Academy of Orthopaedic Surgeons, Joint Motion: Method of Measuring and Recording (1965), the normal values most range-of-motion tables repeat: the thumb's base (CMC) opens away from the palm (palmar abduction) up to 70 degrees.",
-  "contactpose": "ContactPose: A Dataset of Grasps with Object Contact and Hand Pose. S. Brahmbhatt, C. Tang, C. D. Twigg, C. C. Kemp, J. Hays. ECCV 2020. https://contactpose.cc.gatech.edu/ (data: MIT licence, https://github.com/facebookresearch/ContactPose)"
+  "contactpose": "ContactPose: A Dataset of Grasps with Object Contact and Hand Pose. S. Brahmbhatt, C. Tang, C. D. Twigg, C. C. Kemp, J. Hays. ECCV 2020. https://contactpose.cc.gatech.edu/ (data: MIT licence, https://github.com/facebookresearch/ContactPose)",
+  "contactpose_seat": "contactpose (Brahmbhatt et al., ECCV 2020, MIT licence): the handle's line in the palm frame, see tools/measure_seat.py"
  },
  "recipes": [
   {
@@ -213,14 +214,81 @@
    "id": "sword",
    "label": "Sword",
    "hands": 1,
-   "stage": 5,
+   "stage": 6,
    "shape": "",
    "labels": [
     "Sword",
     "Axe",
     "Mace",
-    "Hammer"
+    "Hammer",
+    "Mallet",
+    "Club"
    ],
+   "toward": {
+    "thumb": [
+     44.9,
+     62.0
+    ],
+    "index": [
+     80,
+     96.1,
+     84.6
+    ],
+    "middle": [
+     80,
+     101.7,
+     75.9
+    ],
+    "ring": [
+     84.5,
+     105.9,
+     77.6
+    ],
+    "pinky": [
+     90.7,
+     99.1,
+     71.3
+    ]
+   },
+   "stops": [
+    "prop",
+    "palm",
+    "neighbour",
+    "self"
+   ],
+   "source": "contactpose",
+   "towardSource": {
+    "fingers": "limits",
+    "thumb": "contactpose_p95"
+   },
+   "thumbBase": [
+    43.1,
+    -11.3
+   ],
+   "thumbBaseSource": "contactpose_thumb_base",
+   "thumbBaseMax": 70,
+   "thumbBaseMaxSource": "aaos_1965",
+   "seat": {
+    "slant": 30.819,
+    "tilt": 3.555,
+    "where": [
+     -0.143,
+     0.187,
+     0.383
+    ],
+    "thick": 29.263,
+    "thickRange": [
+     25.238,
+     34.032
+    ],
+    "end": "thumb",
+    "carry": false,
+    "from": [
+     "hammer"
+    ],
+    "why": "a hammer handle, held for use: its line across the palm and where the hand holds it",
+    "source": "contactpose_seat"
+   },
    "reference": {
     "thumb": [
      30.2,
@@ -252,19 +320,83 @@
     "use/hammer",
     "use/flashlight",
     "use/pan"
-   ],
-   "source": "contactpose"
+   ]
   },
   {
    "id": "dagger",
    "label": "Dagger",
    "hands": 1,
-   "stage": 5,
+   "stage": 6,
    "shape": "",
    "labels": [
     "Dagger",
     "Knife"
    ],
+   "toward": {
+    "thumb": [
+     44.9,
+     62.0
+    ],
+    "index": [
+     80,
+     96.1,
+     84.6
+    ],
+    "middle": [
+     80,
+     101.7,
+     75.9
+    ],
+    "ring": [
+     84.5,
+     105.9,
+     77.6
+    ],
+    "pinky": [
+     90.7,
+     99.1,
+     71.3
+    ]
+   },
+   "stops": [
+    "prop",
+    "palm",
+    "neighbour",
+    "self"
+   ],
+   "source": "contactpose",
+   "towardSource": {
+    "fingers": "limits",
+    "thumb": "contactpose_p95"
+   },
+   "thumbBase": [
+    43.1,
+    -11.3
+   ],
+   "thumbBaseSource": "contactpose_thumb_base",
+   "thumbBaseMax": 70,
+   "thumbBaseMaxSource": "aaos_1965",
+   "seat": {
+    "slant": 38.673,
+    "tilt": 13.999,
+    "where": [
+     -0.198,
+     0.155,
+     0.287
+    ],
+    "thick": 19.712,
+    "thickRange": [
+     12.063,
+     22.821
+    ],
+    "end": "thumb",
+    "carry": false,
+    "from": [
+     "knife"
+    ],
+    "why": "a knife, held for use",
+    "source": "contactpose_seat"
+   },
    "reference": {
     "thumb": [
      30.2,
@@ -294,20 +426,84 @@
    "referenceFrom": [
     "use/knife",
     "use/toothbrush"
-   ],
-   "source": "contactpose"
+   ]
   },
   {
    "id": "wrap",
    "label": "Wrap",
    "hands": 1,
-   "stage": 5,
+   "stage": 6,
    "shape": "",
    "labels": [
     "Cup",
     "Torch",
     "Bottle"
    ],
+   "toward": {
+    "thumb": [
+     44.9,
+     62.0
+    ],
+    "index": [
+     80,
+     96.1,
+     84.6
+    ],
+    "middle": [
+     80,
+     101.7,
+     75.9
+    ],
+    "ring": [
+     84.5,
+     105.9,
+     77.6
+    ],
+    "pinky": [
+     90.7,
+     99.1,
+     71.3
+    ]
+   },
+   "stops": [
+    "prop",
+    "palm",
+    "neighbour",
+    "self"
+   ],
+   "source": "contactpose",
+   "towardSource": {
+    "fingers": "limits",
+    "thumb": "contactpose_p95"
+   },
+   "thumbBase": [
+    43.1,
+    -11.3
+   ],
+   "thumbBaseSource": "contactpose_thumb_base",
+   "thumbBaseMax": 70,
+   "thumbBaseMaxSource": "aaos_1965",
+   "seat": {
+    "slant": 8.114,
+    "tilt": 2.635,
+    "where": [
+     -0.094,
+     0.61,
+     0.706
+    ],
+    "thick": 74.311,
+    "thickRange": [
+     67.873,
+     78.276
+    ],
+    "end": "either",
+    "carry": false,
+    "from": [
+     "cup"
+    ],
+    "why": "a cup round its body",
+    "source": "contactpose_seat"
+   },
    "reference": {
     "thumb": [
      26.0,
@@ -339,19 +535,84 @@
     "use/mug",
     "use/flashlight",
     "use/cup"
-   ],
-   "source": "contactpose"
+   ]
   },
   {
    "id": "staff",
    "label": "Staff",
    "hands": 2,
-   "stage": 8,
+   "stage": 6,
    "shape": "",
    "labels": [
     "Staff",
-    "Spear"
+    "Spear",
+    "Hoe"
    ],
+   "toward": {
+    "thumb": [
+     44.9,
+     62.0
+    ],
+    "index": [
+     80,
+     96.1,
+     84.6
+    ],
+    "middle": [
+     80,
+     101.7,
+     75.9
+    ],
+    "ring": [
+     84.5,
+     105.9,
+     77.6
+    ],
+    "pinky": [
+     90.7,
+     99.1,
+     71.3
+    ]
+   },
+   "stops": [
+    "prop",
+    "palm",
+    "neighbour",
+    "self"
+   ],
+   "source": "contactpose",
+   "towardSource": {
+    "fingers": "limits",
+    "thumb": "contactpose_p95"
+   },
+   "thumbBase": [
+    43.1,
+    -11.3
+   ],
+   "thumbBaseSource": "contactpose_thumb_base",
+   "thumbBaseMax": 70,
+   "thumbBaseMaxSource": "aaos_1965",
+   "seat": {
+    "slant": 30.819,
+    "tilt": 3.555,
+    "where": [
+     -0.143,
+     0.187,
+     0.383
+    ],
+    "thick": 29.263,
+    "thickRange": [
+     25.238,
+     34.032
+    ],
+    "end": "thumb",
+    "carry": true,
+    "from": [
+     "hammer"
+    ],
+    "why": "carried in one hand round the shaft like a handle (the owner, 4 Dec: one hand to carry, two to use); the two-hand use grip is stage 8",
+    "source": "contactpose_seat"
+   },
    "reference": {
     "thumb": [
      31.2,
@@ -381,8 +642,7 @@
    "referenceFrom": [
     "use/pan",
     "use/hammer"
-   ],
-   "source": "contactpose"
+   ]
   },
   {
    "id": "pistol",
