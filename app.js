@@ -1,0 +1,289 @@
+// MeshGrip: put a prop in a figure's hand and close the fingers on it. Stage 1: open a dressed figure (a .glb on the
+// game skeleton), check its skeleton, find both hands and their 30 finger bones, light them up, and refuse with the
+// repair when it cannot be gripped. Everything stays in the browser; the file is read, never changed.
+(function () {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const canvas = $("view"), stage = $("stage");
+  const FINGER_COLOURS = { thumb: "#e8590c", index: "#f2c200", middle: "#2f9e44", ring: "#1c7ed6", pinky: "#ae3ec9" };
+  const NAMES = { thumb: "Thumb", index: "Index", middle: "Middle", ring: "Ring", pinky: "Little" };
+
+  /* ---------- renderer and scene (Y is up), the same as MeshTailor ---------- */
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, 1, 0.01, 200);
+  scene.add(camera); scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f96, 0.8));
+  const headLight = new THREE.DirectionalLight(0xffffff, 0.6);
+  headLight.position.set(0.6, 0.8, 0.4); camera.add(headLight); camera.add(headLight.target); headLight.target.position.set(0, 0, -1);
+  const root = new THREE.Group(), marks = new THREE.Group(); scene.add(root); scene.add(marks);
+  const grid = new THREE.GridHelper(3, 12, 0x8a919a, 0xb8bec6); grid.material.transparent = true; grid.material.opacity = 0.5; scene.add(grid);
+  function cssToken(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#dde1e6"; }
+  function applyTheme() { renderer.setClearColor(new THREE.Color(cssToken("--stage")), 1); kick(); }
+  try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme); } catch (e) {}
+  new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+  /* ---------- state ---------- */
+  const S = {
+    figure: null,          // { name, bytes, report, object }
+    unit: 1, orbit: { target: new THREE.Vector3(0, 0.9, 0), az: 0, el: 0.1, dist: 3.2 }, home: null, zoomMax: 12,
+    showHands: true, readMs: 0,
+  };
+  window.__meshgrip = S; // for the checks
+
+  /* ---------- camera (MeshTailor's, unchanged) ---------- */
+  function placeCamera() {
+    const o = S.orbit, ce = Math.cos(o.el);
+    camera.position.set(o.target.x + o.dist * ce * Math.sin(o.az), o.target.y + o.dist * Math.sin(o.el), o.target.z + o.dist * ce * Math.cos(o.az));
+    camera.lookAt(o.target); camera.updateMatrixWorld(); kick();
+  }
+  function rotateBy(dx, dy) { S.orbit.az -= dx * 0.008; S.orbit.el = Math.max(-1.5, Math.min(1.5, S.orbit.el + dy * 0.008)); placeCamera(); }
+  function panBy(dx, dy) {
+    const h = stage.clientHeight || 1, scale = 2 * S.orbit.dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / h;
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    S.orbit.target.addScaledVector(right, -dx * scale).addScaledVector(up, dy * scale); placeCamera();
+  }
+  function zoomAt(cssX, cssY, factor) {
+    const o = S.orbit, lim = S.unit;
+    const nd = Math.max(0.12 * lim, Math.min(S.zoomMax || 12 * lim, o.dist * factor)), f = nd / o.dist;
+    const rect = canvas.getBoundingClientRect();
+    const p = new THREE.Vector3((cssX / rect.width) * 2 - 1, -(cssY / rect.height) * 2 + 1, 0.5).unproject(camera);
+    const dir = p.sub(camera.position).normalize(), fwd = new THREE.Vector3(); camera.getWorldDirection(fwd);
+    const q = camera.position.clone().addScaledVector(dir, o.dist / Math.max(0.2, dir.dot(fwd)));
+    o.target.sub(q).multiplyScalar(f).add(q); o.dist = nd; placeCamera();
+  }
+  function setView(name) { const o = S.orbit, h = S.home; if (!h) return; if (name === "reset") { o.target.copy(h.target); o.dist = h.dist; o.az = 0; o.el = 0.1; } placeCamera(); }
+  function resize() { const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); kick(); }
+  new ResizeObserver(resize).observe(stage);
+  let kickUntil = 0;
+  function kick(ms) { kickUntil = Math.max(kickUntil, performance.now() + (ms || 300)); }
+  function frame(t) { if (t < kickUntil) renderer.render(scene, camera); requestAnimationFrame(frame); }
+
+  /* ---------- opening a figure ---------- */
+  function rules() { return window.MeshGripSkeleton; }
+  async function openFigure(file) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    showLoading("Reading " + file.name + "…");
+    await new Promise(r => setTimeout(r, 20));
+    const t0 = performance.now(), report = HandCore.readBody(bytes, rules());
+    S.readMs = performance.now() - t0;
+    clearFigure();
+    S.figure = { name: file.name, bytes, report, object: null };
+    $("modelInfo").textContent = file.name;
+    try {
+      const gltf = await new Promise((res, rej) => new THREE.GLTFLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "", res, rej));
+      S.figure.object = gltf.scene; root.add(gltf.scene);
+      gltf.scene.traverse(o => { if (o.isMesh) { o.frustumCulled = false; if (o.material) o.material.side = THREE.DoubleSide; } });
+    } catch (e) { /* the card still says what is wrong with the file */ }
+    frameFigure(); showReport(); drawHands();
+    $("empty").hidden = true; $("app").classList.remove("nomodel");
+    S.figure.done = true; hideLoading(); firstGuide(); kick(800);
+    return report;
+  }
+  function clearFigure() {
+    while (root.children.length) root.remove(root.children[0]);
+    while (marks.children.length) { const m = marks.children[0]; marks.remove(m); if (m.geometry) m.geometry.dispose(); }
+    S.figure = null; if (pinNotes) pinNotes.set(null);
+  }
+  function frameFigure() {
+    const box = new THREE.Box3(); if (S.figure && S.figure.object) box.setFromObject(S.figure.object);
+    if (box.isEmpty()) box.set(new THREE.Vector3(-0.3, 0, -0.3), new THREE.Vector3(0.3, 1.8, 0.3));
+    const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+    S.unit = Math.max(size.y, size.x, size.z) / 1.8 || 1; S.zoomMax = Math.max(12 * S.unit, 4 * size.length());
+    grid.scale.setScalar(S.unit); grid.position.set(c.x, box.min.y, c.z);
+    camera.near = 0.005 * S.unit; camera.far = 200 * S.unit; camera.updateProjectionMatrix();
+    S.orbit.target.copy(c); S.orbit.dist = 1.9 * size.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) || 3.2; S.orbit.az = 0; S.orbit.el = 0.1;
+    S.home = { target: S.orbit.target.clone(), dist: S.orbit.dist }; placeCamera();
+  }
+
+  /* ---------- the card: what was found, or the refusal with its repair ---------- */
+  function esc(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+  function showReport() {
+    const r = S.figure.report, v = $("verdict");
+    if (!r.ok) {
+      v.className = "verdict no"; v.innerHTML = "<b>" + esc(r.title) + "</b><div class=\"repair\">" + esc(r.repair) + "</div>";
+      $("handBoxes").hidden = true; $("fingerKey").hidden = true; $("speedNote").textContent = ""; return;
+    }
+    v.className = "verdict ok"; v.innerHTML = "<b>" + esc(r.say[0]) + "</b>" + r.say.slice(1).filter(s => !/^The fingers on/.test(s)).map(s => "<div class=\"repair\">" + esc(s) + "</div>").join("");
+    const hb = $("handBoxes"); hb.innerHTML = ""; hb.hidden = false;
+    for (const s of ["r", "l"]) {
+      const h = r.hands[s], el = document.createElement("div"); el.className = "hand" + (h.mitten ? " mitten" : ""); el.id = "hand-" + s;
+      const n = Object.keys(h.chains).length;
+      el.innerHTML = "<b>" + (s === "r" ? "Right" : "Left") + " hand</b>" + (h.mitten ? esc(h.message) + "<div class=\"repair\">This hand can still carry a prop without closing (coming next).</div>"
+        : n + " fingers, " + n * 3 + " bones, each finger separate.");
+      hb.appendChild(el);
+    }
+    const fk = $("fingerKey"); fk.hidden = false; fk.innerHTML = Object.entries(NAMES).map(([f, nm]) => "<span style=\"--c:" + FINGER_COLOURS[f] + "\">" + nm + "</span>").join("");
+    $("speedNote").textContent = "Read in " + Math.round(S.readMs) + " ms: " + r.meshes.length + " skinned mesh" + (r.meshes.length > 1 ? "es" : "") + ", " + r.maxWeights + " weights a point.";
+  }
+
+  /* ---------- the hands lit: each finger's own skin, in its colour, and the fingertips ---------- */
+  function drawHands() {
+    while (marks.children.length) { const m = marks.children[0]; marks.remove(m); if (m.geometry) m.geometry.dispose(); }
+    const r = S.figure && S.figure.report; if (!r || !r.ok || !S.showHands) { kick(); return; }
+    const sk = r.skel, pos = [], col = [], c = new THREE.Color(), tips = [];
+    const boneFinger = new Map(); for (const s of ["l", "r"]) for (const [f, ch] of Object.entries(r.hands[s].chains)) ch.forEach(j => boneFinger.set(j, f));
+    for (const m of r.meshes) {
+      const P = HandCore.skinPoints(m, sk, sk.world), lead = (m.lead || HandCore.leadBones(m)).lead;
+      for (let v = 0; v < m.n; v++) { const f = boneFinger.get(lead[v]); if (!f) continue; pos.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]); c.set(FINGER_COLOURS[f]); col.push(c.r, c.g, c.b); }
+    }
+    for (const s of ["l", "r"]) for (const t of Object.values(r.hands[s].tips)) tips.push(t.at);
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    const pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.006 * S.unit, vertexColors: true, depthTest: false, transparent: true, opacity: 0.95 }));
+    pts.renderOrder = 2; pts.name = "fingerSkin"; marks.add(pts);
+    const tg = new THREE.BufferGeometry(); tg.setAttribute("position", new THREE.Float32BufferAttribute(tips.flat(), 3));
+    const tp = new THREE.Points(tg, new THREE.PointsMaterial({ size: 0.014 * S.unit, color: 0xffffff, depthTest: false, transparent: true }));
+    tp.renderOrder = 3; tp.name = "fingertips"; marks.add(tp);
+    S.handPoints = pos.length / 3; kick();
+  }
+  $("showHands").addEventListener("change", e => { S.showHands = e.target.checked; drawHands(); });
+  $("showFigure").addEventListener("change", e => { root.visible = e.target.checked; kick(); });
+
+  /* ---------- pointer: MeshTailor's view moves; a plain click drops a pin note while Pin a note is on ---------- */
+  const pointers = new Map(); let drag = null, spaceDown = false, pinNotes = null;
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
+  function cssXY(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height }; }
+  canvas.addEventListener("pointerdown", e => {
+    if (!S.figure) return;
+    canvas.focus({ preventScroll: true }); canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (e.pointerType === "touch" && pointers.size === 2) { drag = { kind: "two" }; return; }
+    if (e.button === 1 || (e.button === 2 && e.shiftKey)) { drag = { kind: "pan" }; e.preventDefault(); return; }
+    if (e.button === 2 || (e.button === 0 && spaceDown)) { drag = { kind: "rotate" }; return; }
+    if (e.button !== 0) return;
+    if (pinNotes && !S.noPinNotes && pinNotes.active()) { drag = e.pointerType === "touch" ? { kind: "pintap", x: e.clientX, y: e.clientY } : pinNotes.tryDrop(e.clientX, e.clientY) && { kind: "none" }; return; }
+    // (stage 2: a left click picks up a prop and puts it in a hand; until then a left drag turns the view)
+    drag = { kind: "rotate" };
+  });
+  canvas.addEventListener("pointermove", e => {
+    const prev = pointers.get(e.pointerId); if (!prev || !drag) return;
+    const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+    if (drag.kind === "two") {
+      const pts = [...pointers.values()], before = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const q = [...pointers.values()], after = Math.hypot(q[0].x - q[1].x, q[0].y - q[1].y);
+      panBy(dx / 2, dy / 2); if (before > 0 && after > 0) { const r = canvas.getBoundingClientRect(); zoomAt((q[0].x + q[1].x) / 2 - r.left, (q[0].y + q[1].y) / 2 - r.top, before / after); }
+      return;
+    }
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (drag.kind === "rotate") rotateBy(dx, dy); else if (drag.kind === "pan") panBy(dx, dy);
+    else if (drag.kind === "pintap" && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) drag = { kind: "rotate" };
+  });
+  function endPointer(e) {
+    pointers.delete(e.pointerId);
+    if (drag && drag.kind === "pintap" && pinNotes) pinNotes.tryDrop(drag.x, drag.y);
+    if (!pointers.size) drag = null;
+  }
+  canvas.addEventListener("pointerup", endPointer); canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("wheel", e => { if (!S.figure) return; e.preventDefault(); const p = cssXY(e); zoomAt(p.x, p.y, Math.exp(e.deltaY * 0.0012)); }, { passive: false });
+
+  /* ---------- keys: MeshTailor's view keys, unchanged; MeshGrip adds none ---------- */
+  const MOVE_KEYS = { KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", ArrowLeft: "ArrowLeft", ArrowRight: "ArrowRight", ArrowUp: "ArrowUp", ArrowDown: "ArrowDown", Equal: "+", NumpadAdd: "+", Minus: "-", NumpadSubtract: "-" };
+  const held = new Set(); let moving = false, lastMoveT = 0;
+  document.addEventListener("keydown", e => {
+    const t = e.target;
+    if (t && (t.tagName === "INPUT" && t.type !== "checkbox" && t.type !== "range" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key;
+    if (k === "Escape") { closeMenu(); $("guide").hidden = true; return; }
+    if (k === " ") { spaceDown = true; if (t === canvas || t === document.body) e.preventDefault(); return; }
+    if (MOVE_KEYS[e.code]) { held.add(MOVE_KEYS[e.code]); startMoving(); e.preventDefault(); return; }
+    if (k === "r" || k === "R") { setView("reset"); return; }
+  });
+  document.addEventListener("keyup", e => { if (e.key === " ") spaceDown = false; if (MOVE_KEYS[e.code]) held.delete(MOVE_KEYS[e.code]); });
+  window.addEventListener("blur", () => { spaceDown = false; held.clear(); });
+  function startMoving() { if (moving) return; moving = true; lastMoveT = performance.now(); requestAnimationFrame(moveStep); }
+  function moveStep(t) {
+    if (!held.size) { moving = false; return; }
+    const dt = Math.min(0.05, (t - lastMoveT) / 1000); lastMoveT = t;
+    const px = 420 * dt, rot = 1.6 * dt; let sx = 0, sy = 0;
+    if (held.has("a")) sx += px; if (held.has("d")) sx -= px; if (held.has("w")) sy += px; if (held.has("s")) sy -= px;
+    if (sx || sy) panBy(sx, sy);
+    if (held.has("ArrowLeft")) S.orbit.az += rot; if (held.has("ArrowRight")) S.orbit.az -= rot;
+    if (held.has("ArrowUp")) S.orbit.el = Math.min(1.5, S.orbit.el + rot); if (held.has("ArrowDown")) S.orbit.el = Math.max(-1.5, S.orbit.el - rot);
+    if (held.has("+") || held.has("-")) S.orbit.dist = Math.max(0.12 * S.unit, Math.min(S.zoomMax || 12 * S.unit, S.orbit.dist * Math.exp((held.has("-") ? 1 : -1) * 1.4 * dt)));
+    placeCamera(); requestAnimationFrame(moveStep);
+  }
+
+  /* ---------- menus, toasts, files ---------- */
+  function closeMenu() { $("fileMenu").hidden = true; $("fileMenuBtn").setAttribute("aria-expanded", "false"); }
+  $("fileMenuBtn").addEventListener("click", e => { e.stopPropagation(); const m = $("fileMenu"); m.hidden = !m.hidden; $("fileMenuBtn").setAttribute("aria-expanded", String(!m.hidden)); });
+  document.addEventListener("click", e => { if (!$("fileMenu").hidden && !$("fileMenu").contains(e.target)) closeMenu(); });
+  $("showGuide").addEventListener("click", () => { closeMenu(); $("guide").hidden = false; });
+  $("guideOk").addEventListener("click", () => { $("guide").hidden = true; try { localStorage.setItem("meshgrip:guide", "1"); } catch (e) {} });
+  $("guideX").addEventListener("click", () => $("guideOk").click());
+  let toastTimer = 0;
+  function toast(msg, ms) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms || 2500); }
+  function showLoading(msg) { $("loading").textContent = msg; $("loading").hidden = false; }
+  function hideLoading() { $("loading").hidden = true; }
+  function firstGuide() { let seen = false; try { seen = !!localStorage.getItem("meshgrip:guide"); } catch (e) {} if (!seen && S.figure) $("guide").hidden = false; }
+  function openFiles(files) {
+    const glb = files.find(f => /\.glb$/i.test(f.name));
+    if (!glb) { toast("MeshGrip opens a .glb: the dressed.glb you export from MeshTailor.", 4000); return Promise.resolve(null); }
+    return openFigure(glb).catch(e => { hideLoading(); toast((e && e.message) || "That file could not be opened.", 5000); });
+  }
+  $("openModel").addEventListener("click", () => $("modelInput").click());
+  $("emptyOpen").addEventListener("click", () => $("modelInput").click());
+  $("modelInput").addEventListener("change", e => { const f = [...e.target.files]; e.target.value = ""; if (f.length) openFiles(f); });
+  let dragDepth = 0;
+  stage.addEventListener("dragenter", e => { e.preventDefault(); dragDepth++; $("dropzone").hidden = false; });
+  stage.addEventListener("dragover", e => e.preventDefault());
+  stage.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("dropzone").hidden = true; } });
+  stage.addEventListener("drop", e => { e.preventDefault(); dragDepth = 0; $("dropzone").hidden = true; const f = [...e.dataTransfer.files]; if (f.length) openFiles(f); });
+  $("theme").addEventListener("click", () => {
+    const r = document.documentElement, cur = r.getAttribute("data-theme"), next = cur === "dark" ? "light" : cur === "light" ? null : "dark";
+    if (next) r.setAttribute("data-theme", next); else r.removeAttribute("data-theme");
+    try { localStorage.setItem("meshgrip:theme", next || ""); } catch (e) {}
+  });
+  try { const t = localStorage.getItem("meshgrip:theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) {}
+
+  // the test model: Tobb dressed in MeshTailor, as a script so it opens from disk too
+  function testScript(src) { return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("The test model could not be loaded.")); document.head.appendChild(s); }); }
+  async function loadTestModel() {
+    showLoading("Loading the test model (Tobb, about 10 MB)…");
+    try {
+      if (!(window.MeshGripTestModel && window.MeshGripTestModel["tobb_dressed.glb"])) await testScript("test_model/tobb_dressed.js");
+      const b = atob(window.MeshGripTestModel["tobb_dressed.glb"]), u8 = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u8[i] = b.charCodeAt(i);
+      return await openFigure(new File([u8], "tobb_dressed.glb"));
+    } catch (e) { hideLoading(); toast((e && e.message) || "The test model could not be loaded.", 6000); return null; }
+  }
+  $("emptyTest").addEventListener("click", loadTestModel);
+  $("loadTestModel").addEventListener("click", () => { closeMenu(); loadTestModel(); });
+
+  /* ---------- the legend: every key and mouse move ---------- */
+  const LEGEND = [["View", [["Right drag", "turn"], ["Middle drag", "slide"], ["Wheel", "zoom"], ["W A S D / arrows", "slide / turn"], ["R", "reset"]]]];
+  const TOUCH_LEGEND = [["Touch", [["One finger", "turn"], ["Two fingers", "slide"], ["Pinch", "zoom"]]]];
+  function setHelp() {
+    const touch = matchMedia("(pointer: coarse)").matches, el = $("help");
+    el.innerHTML = '<button class="lg-head" id="helpHead" aria-expanded="true">Keys and mouse ▾</button><div class="lg-body">' +
+      (touch ? TOUCH_LEGEND : LEGEND).map(([g, rows]) => '<div class="lg-group">' + esc(g) + "</div>" + rows.map(([k, v]) => '<div class="lg-row"><kbd>' + esc(k) + "</kbd><span>" + esc(v) + "</span></div>").join("")).join("") + "</div>";
+    let folded = false; try { folded = localStorage.getItem("meshgrip:legend") === "folded"; } catch (e) {}
+    const apply = () => { el.classList.toggle("folded", folded); $("helpHead").setAttribute("aria-expanded", String(!folded)); $("helpHead").textContent = "Keys and mouse " + (folded ? "▸" : "▾"); };
+    $("helpHead").addEventListener("click", () => { folded = !folded; try { localStorage.setItem("meshgrip:legend", folded ? "folded" : ""); } catch (e) {} apply(); });
+    apply();
+  }
+  setHelp();
+
+  /* ---------- pin notes (pin_notes.js, the same file as MeshTailor's and MeshShears') ---------- */
+  const ray = new THREE.Raycaster();
+  function hitAt(cx, cy) {
+    if (!S.figure || !S.figure.object) return null;
+    const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
+    const h = ray.intersectObject(S.figure.object, true).find(x => x.object.isMesh && x.object.visible); return h ? { point: h.point, object: h.object, info: { piece: h.object.name || "figure" } } : null;
+  }
+  pinNotes = window.PinNotes && $("pinNotes") ? PinNotes.create({
+    tool: "MeshGrip", panel: $("pinNotes"), stage, canvas, camera,
+    pick: (cx, cy) => hitAt(cx, cy),
+    objectId: o => o.name || null,
+    findObject: nm => { let f = null; if (S.figure && S.figure.object) S.figure.object.traverse(o => { if (!f && o.name === nm) f = o; }); return f; },
+    toModel: pt => [pt.x, pt.y, pt.z],
+    lookAt: () => S.orbit.target.toArray().map(v => Math.round(v * 1e4) / 1e4),
+    snapshot: () => { renderer.render(scene, camera); return canvas; },
+    modelName: () => (S.figure ? S.figure.name : "").replace(/\.[^.]+$/, ""),
+    onChange: () => {}, render: () => kick(),
+  }) : null;
+
+  /* ---------- start ---------- */
+  resize(); placeCamera(); applyTheme(); requestAnimationFrame(frame);
+  window.__meshgripApi = { openFigure, loadTestModel, pinNotes: () => pinNotes, camera, legend: LEGEND, rotateBy, orbit: () => S.orbit };
+})();

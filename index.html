@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MeshGrip</title>
+<meta name="description" content="Put a prop in a 3D character's hand and the fingers close on it. In your browser, nothing uploaded.">
+<meta property="og:title" content="MeshGrip: put a prop in a 3D character's hand">
+<meta property="og:description" content="Put a prop in a 3D character's hand and the fingers close on it. In your browser, nothing uploaded.">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<style>
+/* what this tool adds to the shared look */
+.nomodel #panel > #pinNotes { opacity: .5; }
+.verdict { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); margin-top: 6px; }
+.verdict b { display: block; font-weight: 600; }
+.verdict.ok { border-color: color-mix(in srgb, #2f9e44 55%, var(--line)); background: color-mix(in srgb, #2f9e44 10%, transparent); }
+.verdict.no { border-color: color-mix(in srgb, #e03131 55%, var(--line)); background: color-mix(in srgb, #e03131 9%, transparent); }
+.verdict .repair { margin-top: 4px; }
+.hands { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+.hand { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 12.5px; }
+.hand b { display: block; font-weight: 500; }
+.hand.mitten { border-color: color-mix(in srgb, #e8590c 60%, var(--line)); }
+.fingerkey { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.fingerkey span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; background: var(--c); vertical-align: -1px; }
+.soon { font-size: 12px; color: var(--muted); margin-top: 6px; }
+</style>
+<script src="coi-serviceworker.js"></script>
+</head>
+<body>
+<div id="app" class="nomodel">
+  <header id="bar">
+    <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10V4.5a1.5 1.5 0 0 1 3 0V11M14 10.5V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-.5A6.5 6.5 0 0 1 4 15.7L3.3 12a1.5 1.5 0 0 1 2.7-1L8 14"/></svg><span>MeshGrip</span></div>
+    <a class="sister" href="https://khelevaster-ship-it.github.io/Meshshears/" target="_blank" rel="noopener" title="Step one: cut a fused model into separate pieces with MeshShears">Cut: MeshShears ↗</a>
+    <a class="sister" href="https://khelevaster-ship-it.github.io/MeshTailor/" target="_blank" rel="noopener" title="Step two: dress a body with the pieces and export dressed.glb with MeshTailor">Dress: MeshTailor ↗</a>
+    <div class="figpick">
+      <button id="openModel" class="ghost" title="Open a dressed figure (.glb from MeshTailor), or drop it on the view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Open a figure</span></button>
+      <span id="modelInfo" class="sub"></span>
+    </div>
+    <div class="barright">
+      <button id="theme" class="icon" title="Light or dark look" aria-label="Look: follows your system"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18"/></svg></button>
+      <div class="menuwrap">
+        <button id="fileMenuBtn" class="ghost" aria-haspopup="true" aria-expanded="false">File<svg viewBox="0 0 24 24" aria-hidden="true" class="caret"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div id="fileMenu" class="menu" role="menu" hidden>
+          <button id="loadTestModel" role="menuitem" title="Tobb, a Meshy model from our game, dressed in MeshTailor">Load the test model</button>
+          <hr>
+          <button id="showGuide" role="menuitem">How it works</button>
+        </div>
+      </div>
+      <button id="export" class="primary" disabled title="Export comes in the next stage">Export</button>
+    </div>
+    <input id="modelInput" type="file" accept=".glb" hidden>
+  </header>
+  <div id="stage">
+    <canvas id="view" tabindex="0" aria-label="The figure. Right drag to turn, wheel to zoom."></canvas>
+    <div id="help"></div>
+    <div id="toast" role="status" aria-live="polite" hidden></div>
+    <div id="loading" hidden>Loading…</div>
+    <div id="empty">
+      <div class="emptycard">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+        <h1>Drop a dressed figure here</h1>
+        <p>A <b>dressed.glb</b> from <a href="https://khelevaster-ship-it.github.io/MeshTailor/" target="_blank" rel="noopener">MeshTailor</a>, or any .glb on the same game skeleton.</p>
+        <button id="emptyOpen" class="primary">Choose a file</button>
+        <button id="emptyTest" title="Tobb, a Meshy model from our game, dressed in MeshTailor">Load the test model</button>
+        <p class="sub">Your models stay on your computer. Nothing is uploaded.</p>
+      </div>
+    </div>
+    <div id="dropzone" hidden><div>Drop to open</div></div>
+    <div id="guide" role="dialog" aria-labelledby="guideTitle" hidden>
+      <button id="guideX" aria-label="Close" title="Close">✕</button>
+      <h2 id="guideTitle">How it works</h2>
+      <ol>
+        <li><b>Open a dressed figure</b>: the dressed.glb you export from MeshTailor. MeshGrip checks it has the game skeleton and finds both hands and their 30 finger bones.</li>
+        <li><b>The hands light up</b>, each finger in its own colour, so you can see the fingers are separate. If a hand's fingers are joined (a mitten), the card says so and how to fix it in MeshTailor.</li>
+        <li>Coming next: drop a prop, click a hand, and the fingers close on it. Your file is never re-skinned or changed.</li>
+      </ol>
+      <button id="guideOk" class="primary">Got it</button>
+    </div>
+  </div>
+  <aside id="panel" aria-label="Grip tools">
+    <section class="card" id="figureCard">
+      <h2>Figure</h2>
+      <div id="verdict" class="sub">Open a figure to begin.</div>
+      <div id="handBoxes" class="hands" hidden></div>
+      <label class="switch" style="margin-top:8px"><input id="showHands" type="checkbox" checked> Light up the hands</label>
+      <div id="fingerKey" class="fingerkey" hidden></div>
+    </section>
+    <section class="card" id="gripCard">
+      <h2>Grip</h2>
+      <div class="sub">Drop a prop and click a hand: the prop is seated and the fingers close until they touch it.</div>
+      <div class="soon">Coming in the next stages. This page now only reads the figure and finds its hands.</div>
+    </section>
+    <details class="card" id="pinNotes" open></details>
+    <details class="card" id="displayOpts">
+      <summary>Display</summary>
+      <label class="switch"><input id="showFigure" type="checkbox" checked> Show the figure</label>
+      <div id="speedNote" class="sub"></div>
+    </details>
+  </aside>
+</div>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/GLTFLoader.js"></script>
+<script src="glb_core.js"></script>
+<script src="hand_core.js"></script>
+<script src="skeleton_names.js"></script>
+<script src="pin_notes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
