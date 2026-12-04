@@ -59,3 +59,11 @@ Also found:
     both test figures). The figure's two thumbs differ by half a degree at rest, and the thumb lands by a glancing touch,
     so the left and right thumbs' joint angles can differ by several degrees; where the tip ends, in each hand's own
     palm, matches within 3 mm.
+12. **The test bodies' finger knuckle joints sit about 2 cm too far out (4 Dec).** On Tobb the index finger's bones
+    from its first joint measure 28, 25 and 24 mm (to the skin's tip) against 116 mm from the wrist to that joint; the
+    first bone is barely longer than the middle one (1.1 times; the child 1.1 to 1.4), where a real finger's first bone
+    is close to twice its middle one and the finger nearly as long as the palm. So the fingers bend from inside
+    themselves: at their full range the tips curl back only to 80 to 97% of the way from wrist to knuckles, never to the
+    middle of the palm, and the skin tears where the joint is rather than where it creases (finding 9). MeshGrip never
+    moves a rest or bind matrix; the fix is the body's (MeshTailor's skeleton fit). The owner's fist sketches become the
+    check once it is fixed: fingertips in the middle of the palm, the thumb across the middle finger bones.
