@@ -87,17 +87,26 @@
         segs = [sub(b[0], hand), sub(b[1], b[0]), sub(b[2], b[1]), line3]; joints = ch[f].slice();
       }
       const rest = []; for (let k = 0; k + 1 < segs.length; k++) rest.push(hingeAngle(segs[k], segs[k + 1], axis));
-      fingers[f] = { bones: ch[f], joints, axis, rest };
+      // the sideways turn at the knuckle (Spread): about the palm's normal, signed so a positive spread moves the finger
+      // toward the thumb's side on either hand
+      const u = sub(b[2], b[0]), toThumb = sub(head(W[ch.thumb[0]]), b[0]);
+      const spreadAxis = f === "thumb" ? null : dot(cross(n, u), toThumb) >= 0 ? n : mulv(n, -1);
+      fingers[f] = { bones: ch[f], joints, axis, rest, spreadAxis };
     }
     return { side, hand: rep.hand, normal: n, fingers, width: rep.width || 0.08 };
   }
 
   // the local turns that give a finger these bends (each joint turned by its bend less its rest bend)
-  function turnsFor(skel, shape, bends, into) {
+  // `spreads`: a sideways turn at a finger's knuckle, degrees toward the thumb's side (a finger set by hand)
+  function turnsFor(skel, shape, bends, into, spreads) {
     const out = into || new Map();
     for (const f in bends) {
-      const F = shape.fingers[f]; if (!F) continue;
-      F.joints.forEach((j, k) => { const d = bends[f][k] - F.rest[k]; if (Math.abs(d) > 1e-9) out.set(j, turnMatrix(nz(toLocal(skel.world[j], F.axis)), d)); else out.delete(j); });
+      const F = shape.fingers[f]; if (!F) continue; const sp = spreads && spreads[f] && F.spreadAxis ? spreads[f] : 0;
+      F.joints.forEach((j, k) => {
+        const d = bends[f][k] - F.rest[k]; let m = Math.abs(d) > 1e-9 ? turnMatrix(nz(toLocal(skel.world[j], F.axis)), d) : null;
+        if (k === 0 && Math.abs(sp) > 1e-9) { const S = turnMatrix(nz(toLocal(skel.world[j], F.spreadAxis)), sp); m = m ? G.mul(S, m) : S; }
+        if (m) out.set(j, m); else out.delete(j);
+      });
     }
     return out;
   }
@@ -163,11 +172,17 @@
   // `tris` is a flat list of corners in the body's world frame (9 numbers a face), as the prop is seated.
   function propObstacle(tris, palm, reach, cell) {
     const out = [];
-    for (let t = 0; t + 8 < tris.length; t += 9) {
-      const T = [[tris[t], tris[t + 1], tris[t + 2]], [tris[t + 3], tris[t + 4], tris[t + 5]], [tris[t + 6], tris[t + 7], tris[t + 8]]];
+    // a face far bigger than a cell (a shield's flat back is two triangles) is cut into quarters until it is a few cells
+    // across, keeping only the pieces in reach, so the grid lists each piece in a few cells, not in every cell of its box
+    // (break bigfaces: kept whole)
+    const keep = (T, depth) => {
       const c = mulv(add(add(T[0], T[1]), T[2]), 1 / 3), r = Math.max(len(sub(T[0], c)), len(sub(T[1], c)), len(sub(T[2], c)));
-      if (len(sub(c, palm)) - r < reach) out.push(T);
-    }
+      if (len(sub(c, palm)) - r >= reach) return;
+      if (r > 3 * cell && depth < 12 && BRK !== "bigfaces") { const m01 = mulv(add(T[0], T[1]), 0.5), m12 = mulv(add(T[1], T[2]), 0.5), m20 = mulv(add(T[2], T[0]), 0.5);
+        keep([T[0], m01, m20], depth + 1); keep([m01, T[1], m12], depth + 1); keep([m20, m12, T[2]], depth + 1); keep([m01, m12, m20], depth + 1); return; }
+      out.push(T);
+    };
+    for (let t = 0; t + 8 < tris.length; t += 9) keep([[tris[t], tris[t + 1], tris[t + 2]], [tris[t + 3], tris[t + 4], tris[t + 5]], [tris[t + 6], tris[t + 7], tris[t + 8]]], 0);
     // a prop with more than 50,000 faces near the hand is measured on a thinned copy (corners closer than a small cell
     // merged, from half a millimetre up until it fits); the full prop is still what is shown and exported
     let near = out, thin = 0;
@@ -243,7 +258,7 @@
     // Fist: close toward the limits, finger by finger, stopping each bone where its skin meets the palm or the finger
     // already closed beside it (or its limit). The thumb goes last and lands on the fingers.
     const scale = shape.width / 0.08, eps = 0.001 * scale, cell = 0.006 * scale, ch = body.hands[side].chains;
-    const done = [], shares = {}; let thumbBase = null;
+    const done = [], shares = {}, spreads = {}; let thumbBase = null;
     const palmC = head(skel.world[shape.hand]), propOb = opts && opts.prop && opts.prop.tris && opts.prop.tris.length ? propObstacle(opts.prop.tris, palmC, 0.25 * scale, 0.002 * scale) : null; // (a fine grid: only faces within 2 mm are ever asked for)
     for (const f of FINGERS) {
       // it closes toward the clinical active range; nothing ever passes the joint limits
@@ -253,20 +268,40 @@
         // the measured palmar angle first; if the thumb meets the fingers before it gets across, stand it further out of
         // the palm, 5 degrees at a time, up to the thumb base's clinical limit
         const j0 = shape.fingers.thumb.bones[0], top = recipe.thumbBaseMax || recipe.thumbBase[0]; let best = null;
+        // a thick handle can sit over the resting thumb: the thumb stands back toward the palm's plane out of it first
+        // (break thumbinside: it starts inside the handle)
+        const start = propOb && recipe.thumbOpen !== undefined && BRK !== "thumbinside" ? standThumbOut(body, shape, turns, propOb, recipe.thumbOpen, eps) : null;
         for (let pal = recipe.thumbBase[0]; pal <= top + 1e-9; pal = pal + 5 > top && pal < top ? top : pal + 5) {
-          turns.delete(j0); const r = foldThumbBase(body, shape, pal, turns, eps, cell, propOb); r.palmarAim = pal;
+          turns.delete(j0); const r = foldThumbBase(body, shape, pal, turns, eps, cell, propOb, start); r.palmarAim = pal; if (start) r.stoodOut = start;
           if (!best || r.stop === "there" || r.turned > best.r.turned) best = { r, m: turns.get(j0) };
           if (r.stop === "there") break;
         }
         turns.delete(j0); if (best.m) turns.set(j0, best.m); thumbBase = best.r;
       }
+      // a thumb that is not folded across (the pistol's, high on the frame) also stands out of a thick grip first, and
+      // keeps its base where that leaves it
+      if (f === "thumb" && !recipe.thumbBase && propOb && recipe.thumbOpen !== undefined && BRK !== "thumbinside") { const st = standThumbOut(body, shape, turns, propOb, recipe.thumbOpen, eps, true); if (st) thumbBase = { stoodOut: st, turned: 0, stop: "stood out" }; }
       const F = shape.fingers[f], lim = F.joints.map((_, k) => BRK === "nolimit" ? 175 : Math.min(table.limits[f][k], aim[f] && aim[f][k] !== undefined ? aim[f][k] : table.limits[f][k]));
-      const cur = F.rest.slice(), frozen = cur.map(() => false), why = cur.map(() => "");
+      let cur = f === "thumb" && thumbBase && thumbBase.stoodOut ? thumbBase.stoodOut.bends.slice() : F.rest.slice(); const frozen = cur.map(() => false), why = cur.map(() => "");
       const range = lim.map((l, k) => Math.max(0, l - F.rest[k])), top = Math.max(...range) || 1;
       // a held grip shares the curl over the joints as the measured hands holding that kind of thing bend them (their
       // medians, ContactPose); a fist shares it as each joint's range allows
       const ref = recipe.reference && recipe.reference[f] && BRK !== "ratioflat" ? recipe.reference[f].map((r, k) => Math.max(0, Math.min(r, range[k]))) : null;
-      const refTop = ref ? Math.max(...ref) : 0, share = ref && refTop > 0 ? ref.map(r => r / refTop) : range.map(r => r / top);
+      const refTop = ref ? Math.max(...ref) : 0; let share = ref && refTop > 0 ? ref.map(r => r / refTop) : range.map(r => r / top);
+      // a finger set by hand (its Curl and Spread sliders): placed there, and the closing leaves it alone. Curl is the
+      // share of the way from rest to the joint limits, along the grip's own curl shares
+      const set = opts && opts.set && opts.set[f];
+      if (set) {
+        cur = setBends(F, lim, share, set.curl);
+        shares[f] = share; bends[f] = cur; stops[f] = cur.map(() => "set"); spreads[f] = set.spread || 0;
+        turnsFor(skel, shape, { [f]: cur }, turns, spreads); done.push(f); continue;
+      }
+      // a finger the recipe keeps out (the pistol's index, laid straight along the frame): its outer joints stay straight
+      // (0, the AAOS extension) and only its knuckle closes, until its skin meets the prop (break indexwraps: it wraps)
+      if (recipe.out && recipe.out[f] && BRK !== "indexwraps") {
+        cur = [F.rest[0]].concat(F.rest.slice(1).map(() => 0)); share = cur.map((_, k) => k ? 0 : 1);
+        for (let k = 1; k < cur.length; k++) { frozen[k] = true; why[k] = "out"; lim[k] = 0; }
+      }
       // What this finger may meet, all measured on the skin as it is now: the palm and the thumb's base, the other
       // fingers (those already closed, the rest still at rest), and its own first bone, which a fingertip curling
       // round meets on a thick hand. Only its outer two bones are tested (the first bone's skin is joined to the palm).
@@ -331,7 +366,7 @@
       }
       shares[f] = share; bends[f] = cur; stops[f] = why; turnsFor(skel, shape, { [f]: cur }, turns); done.push(f);
     }
-    const out = { recipe: recipeId, side, bends, rest, stops, turns, shape, thumbBase, shares };
+    const out = { recipe: recipeId, side, bends, rest, stops, turns, shape, thumbBase, shares, spreads };
     if (propOb) out.fit = fitScore(body, shape, turns, propOb, eps);
     return out;
   }
@@ -349,14 +384,40 @@
   // fingers (where a fist's thumb lies: the owner, 4 Dec; well inside the thumb's normal reach, the Kapandji opposition test).
   // It turns there in 2 degree steps and stops early where the thumb's skin meets the fingers or the palm. The thumb's
   // own two joints then bend down until they touch. Returns what it did.
-  function foldThumbBase(body, shape, palmar, turns, eps, cell, propOb) {
+  // On a thick handle the resting thumb can already be inside it when the handle meets the palm (the owner's 58 mm
+  // mallet: 3.5 mm in, docs/findings.md 15), and closing cannot take it out. A real thumb stands out of the way first:
+  // its first bone turns back toward the palm's plane, 2 degrees at a time, keeping its side angle, until none of the
+  // thumb's skin is inside the prop (a millimetre clear), at most down to `least` degrees out of the palm (the least
+  // measured hands hold, their 5th percentile). Returns { dir, palmar, clear } or null when the thumb is clear at rest.
+  function standThumbOut(body, shape, turns, propOb, least, eps, keep) {
+    const skel = body.skel, F = shape.fingers, j = F.thumb.bones[0]; turns.delete(j);
+    const W0 = H.poseWorlds(skel, turnsArray(skel, turns)), a0 = thumbBaseAngles(skel, shape, W0), test = pointsOf(body, F.thumb.bones);
+    const inside = () => { const M = skinMats(skel, H.poseWorlds(skel, turnsArray(skel, turns))); let worst = Infinity; for (const q of test) { const d = signedDist(skinOne(q, M), propOb) * (propOb.outward || 1); if (isFinite(d) && d < worst) worst = d; } return worst; };
+    const d0 = inside(); if (!(d0 < eps)) return null;
+    // first the thumb's own two joints straighten (the Open hand's 0, the AAOS extension), then its base turns
+    const open = F.thumb.rest.map(r => Math.min(r, 0)); turnsFor(skel, shape, { thumb: open }, turns);
+    const s = a0.side * DEG, dirOf = pal => nz(add(add(mulv(a0.x, Math.cos(pal * DEG) * Math.cos(s)), mulv(a0.y, Math.cos(pal * DEG) * Math.sin(s))), mulv(a0.n, Math.sin(pal * DEG))));
+    let out = null;
+    for (let pal = a0.palmar - 2; ; pal = Math.max(least, pal - 2)) {
+      const dir = dirOf(pal), c = cross(a0.m, dir), t = Math.acos(Math.max(-1, Math.min(1, dot(a0.m, dir)))) / DEG;
+      if (len(c) > 1e-9) turns.set(j, turnMatrix(nz(toLocal(skel.world[j], nz(c))), t));
+      const d = inside(); out = { dir, palmar: pal, from: a0.palmar, inside: -Math.min(0, d0), clear: d, bends: open };
+      if (d >= eps || pal <= least) break;
+    }
+    if (!keep) turns.delete(j); return out;
+  }
+  function foldThumbBase(body, shape, palmar, turns, eps, cell, propOb, start) {
     const skel = body.skel, F = shape.fingers, j = F.thumb.bones[0], j2 = F.thumb.bones[1];
     const worlds = () => H.poseWorlds(skel, turnsArray(skel, turns)), W0 = worlds(), a0 = thumbBaseAngles(skel, shape, W0);
     // the place the thumb lies on: the middle bones of the closed index and middle fingers (their skin's centre)
     const M0 = skinMats(skel, W0), mid = pointsOf(body, [F.index.bones[1], F.middle.bones[1]]).map(q => skinOne(q, M0));
     const goal = mid.reduce((c, q) => add(c, mulv(q, 1 / mid.length)), [0, 0, 0]);
     const p = palmar * DEG, dirOf = sd => nz(add(add(mulv(a0.x, Math.cos(p) * Math.cos(sd * DEG)), mulv(a0.y, Math.cos(p) * Math.sin(sd * DEG))), mulv(a0.n, Math.sin(p))));
-    const turnTo = (want, frac) => { const c = cross(a0.m, want); if (len(c) < 1e-9) { turns.delete(j); return 0; } const t = Math.acos(Math.max(-1, Math.min(1, dot(a0.m, want)))) / DEG * frac; turns.set(j, turnMatrix(nz(toLocal(skel.world[j], nz(c))), t)); return t; };
+    // the first bone's direction a fraction of the way from where it starts (at rest, or stood out of a thick handle) to
+    // `want`, and the turn from rest that gives it
+    const from = start ? start.dir : a0.m;
+    const between = (want, frac) => { if (frac >= 1 - 1e-12) return want; const c = cross(from, want), t = Math.acos(Math.max(-1, Math.min(1, dot(from, want)))); if (len(c) < 1e-9 || t < 1e-9) return from; const T = turnMatrix(nz(c), t * frac / DEG); return nz([T[0] * from[0] + T[4] * from[1] + T[8] * from[2], T[1] * from[0] + T[5] * from[1] + T[9] * from[2], T[2] * from[0] + T[6] * from[1] + T[10] * from[2]]); };
+    const turnTo = (want, frac) => { const to = between(want, frac), c = cross(a0.m, to); if (len(c) < 1e-9) { turns.delete(j); return 0; } const t = Math.acos(Math.max(-1, Math.min(1, dot(a0.m, to)))) / DEG; turns.set(j, turnMatrix(nz(toLocal(skel.world[j], nz(c))), t)); return t; };
     const hingeLocal = nz(toLocal(skel.world[j2], F.thumb.axis));
     // how far the goal sits off the thumb's bending plane, with the base turned to this side angle
     const off = sd => { turnTo(dirOf(sd), 1); const W = worlds(), c = axes(W[j2]), ax = nz(add(add(mulv(c[0], hingeLocal[0]), mulv(c[1], hingeLocal[1])), mulv(c[2], hingeLocal[2]))); return dot(sub(goal, head(W[j2])), ax); };
@@ -368,9 +429,11 @@
     const others = [].concat(...["index", "middle", "ring", "pinky"].map(g => F[g].bones));
     const test = pointsOf(body, F.thumb.bones.slice(1)), band = 0.003 * shape.width / 0.08;
     turns.delete(j); const obs = obstacle(body, [shape.hand].concat(others), F.thumb.bones, M0, cell);
-    const pr0 = propOb ? test.map(q => signedDist(skinOne(q, M0), propOb)) : null; let pq0 = propOb ? test.map(q => skinOne(q, M0)) : null, pqLast = null;
+    // (the baselines are taken where the thumb starts: at rest, or stood out of the handle)
+    if (start) turnTo(want, 0); const Ms = start ? skinMats(skel, worlds()) : M0;
+    const pr0 = propOb ? test.map(q => signedDist(skinOne(q, Ms), propOb)) : null; let pq0 = propOb ? test.map(q => skinOne(q, Ms)) : null, pqLast = null;
     const onProp = M => { if (!propOb) return false; pqLast = test.map(q => skinOne(q, M)); return pqLast.some((q, i) => { const d = signedDist(q, propOb); return (isFinite(d) && Math.abs(d) < Math.min(eps, Math.abs(pr0[i]) * 0.5)) || segHits(pq0[i], q, propOb); }); };
-    const r0 = test.map(q => signedDist(skinOne(q, M0), obs)), total = Math.acos(Math.max(-1, Math.min(1, dot(a0.m, want)))) / DEG;
+    const r0 = test.map(q => signedDist(skinOne(q, Ms), obs)), total = Math.acos(Math.max(-1, Math.min(1, dot(from, want)))) / DEG;
     let prev = r0, last = null;
     const hits = t => { turnTo(want, total > 1e-9 ? t / total : 0); const M = skinMats(skel, worlds()); last = test.map(q => signedDist(skinOne(q, M), obs)); if (onProp(M)) return true; return last.some((d, i) => isFinite(d) && (Math.abs(d) < Math.min(eps, Math.abs(r0[i]) * 0.5) || (isFinite(prev[i]) && Math.abs(prev[i]) < band && Math.abs(d) < band && (prev[i] > 0) !== (d > 0)))); };
     let t = 0, stop = "there";
@@ -382,6 +445,32 @@
     }
     turnTo(want, total > 1e-9 ? t / total : 0); const a1 = thumbBaseAngles(skel, shape, worlds());
     return { from: [a0.palmar, a0.side], to: [a1.palmar, a1.side], aimSide: sd, turned: t, stop };
+  }
+  // a finger set by hand: Curl (0 straight as it rests, 1 at the joint limits) shared over its joints as the grip shares it
+  function setBends(F, lim, share, curl) { return F.rest.map((r, k) => r + Math.max(0, lim[k] - r) * share[k] * Math.max(0, Math.min(1, curl))); }
+  // the same, on its own, for the page's sliders and the fingertip drag: only this finger's bones change
+  function planOf(body, side, recipeId, table, f) {
+    const shape = body.__shapes && body.__shapes[side] || ((body.__shapes = body.__shapes || {})[side] = handShape(body, side)), recipe = recipeOf(table, recipeId), F = shape.fingers[f];
+    const aim = recipe.toward && typeof recipe.toward === "object" ? recipe.toward : table.activeRange;
+    const lim = F.joints.map((_, k) => Math.min(table.limits[f][k], aim[f] && aim[f][k] !== undefined ? aim[f][k] : table.limits[f][k]));
+    const range = lim.map((l, k) => Math.max(0, l - F.rest[k])), top = Math.max(...range) || 1;
+    const ref = recipe.reference && recipe.reference[f] ? recipe.reference[f].map((r, k) => Math.max(0, Math.min(r, range[k]))) : null, refTop = ref ? Math.max(...ref) : 0;
+    const share = ref && refTop > 0 ? ref.map(r => r / refTop) : range.map(r => r / top);
+    return { shape, F, lim, share };
+  }
+  function setFinger(body, side, recipeId, table, f, curl, spread, turns) {
+    const { shape, F, lim, share } = planOf(body, side, recipeId, table, f), bends = setBends(F, lim, share, curl);
+    turnsFor(body.skel, shape, { [f]: bends }, turns, { [f]: spread || 0 }); return bends;
+  }
+  // the Curl a finger's bends come to (the slider's starting place): along its most-bent share
+  function curlOf(body, side, recipeId, table, f, bends) {
+    const { F, lim, share } = planOf(body, side, recipeId, table, f); let k = share.indexOf(Math.max(...share)); const span = Math.max(1e-9, (lim[k] - F.rest[k]) * share[k]);
+    return Math.max(0, Math.min(1, (bends[k] - F.rest[k]) / span));
+  }
+  // where a fingertip's skin is in a pose (the page's drag)
+  function tipAt(body, side, f, turns) {
+    const t = body.hands[side].tips[f]; if (!t) return null; const m = body.meshes.find(x => x.name === t.mesh); if (!m) return null;
+    return skinOne({ m, v: t.v }, skinMats(body.skel, H.poseWorlds(body.skel, turnsArray(body.skel, turns))));
   }
   function clampLimit(table, f, k, b) { return BRK === "overlimit" ? b : Math.min(b, table.limits[f][k]); }
 
@@ -471,7 +560,7 @@
     return out;
   }
 
-  const api = { propObstacle, segHits, fitScore, skinOne, describe, tableProblems, handShape, turnsFor, turnsArray, poseHand, fingerSkin, deepest, clipKeys, quatOf, turnMatrix, hingeAngle, signedDist, obstacle, FINGERS };
+  const api = { setFinger, curlOf, tipAt, propObstacle, segHits, fitScore, skinOne, describe, tableProblems, handShape, turnsFor, turnsArray, poseHand, fingerSkin, deepest, clipKeys, quatOf, turnMatrix, hingeAngle, signedDist, obstacle, FINGERS };
   if (isNode) module.exports = api;
   if (root) root.PoseCore = api;
 })(typeof window !== "undefined" ? window : typeof globalThis !== "undefined" ? globalThis : this);

@@ -48,12 +48,27 @@ def main():
                 # on a hand whose fingers close tight the thumb may have to stand further out of the palm to pass over
                 # them: it may go up to the clinical limit of the thumb base, never past it
                 rec["thumbBaseMax"] = pub["thumb_cmc_abduction_max"]["degrees"]; rec["thumbBaseMaxSource"] = pub["thumb_cmc_abduction_max"]["source"]
+                # on a thick handle the resting thumb can sit inside it: it stands back toward the palm's plane first, at
+                # most to the least palmar angle measured hands hold (their 5th percentile), then folds onto the handle
+                rec["thumbOpen"] = tb["p5"][0]; rec["thumbOpenSource"] = "contactpose_thumb_base"
+        if r.get("out") and "thumb_base" not in b:
+            # a thumb not folded across still stands out of a thick grip first, as far as measured hands hold it
+            tb = cp["thumb_base"]; rec["thumbOpen"] = tb["p5"][0]; rec["thumbOpenSource"] = "contactpose_thumb_base"
         if r.get("seat"):
             # where the handle lies in the palm: the median over the measured grasps of the named objects (tools/measure_seat.py)
             ss = r["seat"]; objs = [seat_ref["objects"][o] for o in ss["from"]]
             med = lambda k: round(sorted(o[k]["median"] for o in objs)[len(objs) // 2], 3)
             rec["seat"] = {"slant": med("slant"), "tilt": med("tilt"), "where": [med("where_a"), med("where_f"), med("where_n")], "thick": med("thick"), "thickRange": [min(o["thick"]["p5"] for o in objs), max(o["thick"]["p95"] for o in objs)],
                            "end": ss["end"], "carry": bool(ss.get("carry")), "from": ss["from"], "why": ss["why"], "source": "contactpose_seat"}
+            rec["seat"]["slantRange"] = [round(min(o["slant"]["p5"] for o in objs), 3), round(max(o["slant"]["p95"] for o in objs), 3)]
+            for k in ("roll", "guard", "depthOn"):
+                if k in ss: rec["seat"][k] = ss[k]
+        if r.get("out"):
+            # fingers kept out of the wrap (the pistol's index): each with its own source
+            for f, o in r["out"].items():
+                if o.get("source") not in out["sources"]: raise SystemExit("recipe %s: the %s finger kept out has no source" % (r["id"], f))
+            rec["out"] = r["out"]
+            if "index" in r["out"] and rec.get("seat"): rec["seat"]["indexOut"] = True
         if r.get("reference"):
             ref = [cp["grasps"][k] for k in r["reference"]]
             rec["reference"] = {f: [round(sorted(g[f]["median"][i] for g in ref)[len(ref) // 2], 1) for i in range(len(limits[f]))] for f in FINGERS}

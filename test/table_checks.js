@@ -15,7 +15,7 @@ check("a recipe with its source taken away is refused", P.tableProblems(bad).som
 check("the reference data is the measured grasps: 50 groups from 2,258 grasp files; every group a grip uses has 40 or more hands", Object.keys(CP.grasps).length === 50 && CP.files_read === 2258 && T.recipes.every(r => (r.referenceFrom || []).every(k => CP.grasps[k].hands >= 40)));
 check("Relaxed is the resting study's numbers (Lee and Jung 2014, arm hanging)", JSON.stringify(T.recipes.find(r => r.id === "relaxed").bend.index) === JSON.stringify(PUB.resting.index.map(Number)) && /Lee/.test(T.sources.lee_jung_2014));
 check("each limit is the larger of the clinical range and the measured grasps' 95th percentile", ["index", "middle", "ring", "pinky"].every(f => T.limits[f].every((l, k) => l >= PUB.active_range.fingers[k] && l >= Math.max(...Object.values(CP.grasps).map(g => g[f].p95[k])) - 0.05)));
-check("pistol and shield ship greyed with their reason (no free measured reference yet)", ["pistol", "shield"].every(id => /reference missing/.test(T.recipes.find(r => r.id === id).missing || "")));
+check("pistol and shield ship ready (stage 7), each with its measured reference, not greyed", ["pistol", "shield"].every(id => { const r = T.recipes.find(x => x.id === id); return r && !r.missing && r.reference && r.referenceFrom && r.seat; }));
 
 // a recipe cannot pass a limit
 const wild = JSON.parse(JSON.stringify(T)); wild.recipes.push({ id: "wild", bend: { thumb: [170, 170], index: [170, 170, 170], middle: [170, 170, 170], ring: [170, 170, 170], pinky: [170, 170, 170] }, source: "limits" });

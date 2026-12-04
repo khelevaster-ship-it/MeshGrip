@@ -13,6 +13,11 @@
 <link rel="stylesheet" href="style.css">
 <style>
 /* what this tool adds to the shared look */
+#missRows .missRow { margin-top: 8px; padding: 8px; border: 1px solid var(--line, #d0d4da); border-radius: 8px; }
+#missRows .missText { margin-bottom: 6px; }
+#missRows label { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+#missRows input[type=range] { flex: 1; min-width: 0; }
+#missRows .dragLink { margin-left: 10px; font-size: 0.9em; align-self: center; }
 .nomodel #panel > #pinNotes { opacity: .5; }
 .verdict { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); margin-top: 6px; }
 .verdict b { display: block; font-weight: 600; }
@@ -106,6 +111,7 @@
       <div class="row" id="poseSide" role="group" aria-label="Which hand"><button id="poseR" class="on" aria-pressed="true">Right hand</button><button id="poseL" aria-pressed="false">Left hand</button></div>
       <div class="row" id="poseButtons" style="margin-top:6px"><button id="poseOpen" disabled title="A flat hand">Open</button><button id="poseRelaxed" disabled title="The resting hand, from a study of 20 people">Relaxed</button><button id="poseFist" disabled title="A tight fist: fingertips on the palm, the thumb folded over the fingers">Fist</button><button id="poseRest" disabled title="The hand as it came in the file">As it came</button></div>
       <div id="poseStatus" class="sub" style="margin-top:6px"></div>
+      <div id="missRows"></div>
       <div class="soon">A prop put in a hand is turned the way its kind is held, and the fingers close on it. Two hands on one prop come later.</div>
     </section>
     <details class="card" id="pinNotes" open></details>
@@ -134,6 +140,7 @@
 <script src="labels.js"></script>
 <script src="held_core.js"></script>
 <script src="prop_core.js"></script>
+<script src="grip_core.js"></script>
 <script src="pin_notes.js"></script>
 <script src="app.js"></script>
 </body>

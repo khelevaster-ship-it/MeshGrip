@@ -85,6 +85,7 @@
   "contactpose_p95": "The 95th percentile bend over all 50 ContactPose grasps (grips/reference/contactpose.json): real hands round real objects bend this far, which is more than the clinical active range in some joints.",
   "contactpose_thumb_base": "Where the thumb's first bone points in the palm's frame over all 2,597 ContactPose hands (grips/reference/contactpose.json, thumb_base): the fist folds it as far into the palm (95th percentile, palmar) and as close to the index finger (5th percentile, side) as measured hands go.",
   "aaos_1965": "American Academy of Orthopaedic Surgeons, Joint Motion: Method of Measuring and Recording (1965), the normal values most range-of-motion tables repeat: the thumb's base (CMC) opens away from the palm (palmar abduction) up to 70 degrees.",
+  "nra_rule2": "National Rifle Association, the three fundamental rules of safe gun handling, rule 2: always keep your finger off the trigger until ready to shoot (https://www.nrafamily.org/content/nra-s-rules-of-gun-safety-explained); the finger rests outside the trigger guard along the side of the frame. Its outer joints are kept straight (0 degrees, the AAOS extension, aaos_hendriks_2020).",
   "contactpose": "ContactPose: A Dataset of Grasps with Object Contact and Hand Pose. S. Brahmbhatt, C. Tang, C. D. Twigg, C. C. Kemp, J. Hays. ECCV 2020. https://contactpose.cc.gatech.edu/ (data: MIT licence, https://github.com/facebookresearch/ContactPose)",
   "contactpose_seat": "contactpose (Brahmbhatt et al., ECCV 2020, MIT licence): the handle's line in the palm frame, see tools/measure_seat.py"
  },
@@ -208,7 +209,9 @@
    ],
    "thumbBaseSource": "contactpose_thumb_base",
    "thumbBaseMax": 70,
-   "thumbBaseMaxSource": "aaos_1965"
+   "thumbBaseMaxSource": "aaos_1965",
+   "thumbOpen": 13.4,
+   "thumbOpenSource": "contactpose_thumb_base"
   },
   {
    "id": "sword",
@@ -268,6 +271,8 @@
    "thumbBaseSource": "contactpose_thumb_base",
    "thumbBaseMax": 70,
    "thumbBaseMaxSource": "aaos_1965",
+   "thumbOpen": 13.4,
+   "thumbOpenSource": "contactpose_thumb_base",
    "seat": {
     "slant": 30.819,
     "tilt": 3.555,
@@ -287,7 +292,11 @@
      "hammer"
     ],
     "why": "a hammer handle, held for use: its line across the palm and where the hand holds it",
-    "source": "contactpose_seat"
+    "source": "contactpose_seat",
+    "slantRange": [
+     14.495,
+     42.645
+    ]
    },
    "reference": {
     "thumb": [
@@ -376,6 +385,8 @@
    "thumbBaseSource": "contactpose_thumb_base",
    "thumbBaseMax": 70,
    "thumbBaseMaxSource": "aaos_1965",
+   "thumbOpen": 13.4,
+   "thumbOpenSource": "contactpose_thumb_base",
    "seat": {
     "slant": 38.673,
     "tilt": 13.999,
@@ -395,7 +406,11 @@
      "knife"
     ],
     "why": "a knife, held for use",
-    "source": "contactpose_seat"
+    "source": "contactpose_seat",
+    "slantRange": [
+     27.479,
+     53.828
+    ]
    },
    "reference": {
     "thumb": [
@@ -483,6 +498,8 @@
    "thumbBaseSource": "contactpose_thumb_base",
    "thumbBaseMax": 70,
    "thumbBaseMaxSource": "aaos_1965",
+   "thumbOpen": 13.4,
+   "thumbOpenSource": "contactpose_thumb_base",
    "seat": {
     "slant": 8.114,
     "tilt": 2.635,
@@ -502,7 +519,11 @@
      "cup"
     ],
     "why": "a cup round its body",
-    "source": "contactpose_seat"
+    "source": "contactpose_seat",
+    "slantRange": [
+     -0.02,
+     28.264
+    ]
    },
    "reference": {
     "thumb": [
@@ -592,6 +613,8 @@
    "thumbBaseSource": "contactpose_thumb_base",
    "thumbBaseMax": 70,
    "thumbBaseMaxSource": "aaos_1965",
+   "thumbOpen": 13.4,
+   "thumbOpenSource": "contactpose_thumb_base",
    "seat": {
     "slant": 30.819,
     "tilt": 3.555,
@@ -611,7 +634,11 @@
      "hammer"
     ],
     "why": "carried in one hand round the shaft like a handle (the owner, 4 Dec: one hand to carry, two to use); the two-hand use grip is stage 8",
-    "source": "contactpose_seat"
+    "source": "contactpose_seat",
+    "slantRange": [
+     14.495,
+     42.645
+    ]
    },
    "reference": {
     "thumb": [
@@ -649,22 +676,226 @@
    "label": "Pistol",
    "hands": 1,
    "stage": 7,
-   "shape": "",
+   "shape": "Grip in the palm, the middle, ring and little fingers round it; the index finger straight along the frame; the thumb high on the other side, not folded over the fingers.",
    "labels": [
     "Pistol"
    ],
-   "missing": "No public measured pistol grip with a free licence yet: greyed as reference missing."
+   "toward": {
+    "thumb": [
+     44.9,
+     62.0
+    ],
+    "index": [
+     80,
+     96.1,
+     84.6
+    ],
+    "middle": [
+     80,
+     101.7,
+     75.9
+    ],
+    "ring": [
+     84.5,
+     105.9,
+     77.6
+    ],
+    "pinky": [
+     90.7,
+     99.1,
+     71.3
+    ]
+   },
+   "stops": [
+    "prop",
+    "palm",
+    "neighbour",
+    "self"
+   ],
+   "source": "contactpose",
+   "towardSource": {
+    "fingers": "limits",
+    "thumb": "contactpose_p95"
+   },
+   "thumbOpen": 13.4,
+   "thumbOpenSource": "contactpose_thumb_base",
+   "seat": {
+    "slant": 30.819,
+    "tilt": 3.555,
+    "where": [
+     -0.143,
+     0.187,
+     0.383
+    ],
+    "thick": 29.263,
+    "thickRange": [
+     25.238,
+     34.032
+    ],
+    "end": "thumb",
+    "carry": false,
+    "from": [
+     "hammer"
+    ],
+    "why": "the grip held in the palm as measured hands hold a handle (a hammer's); the frame and barrel turned to point where the index finger points",
+    "source": "contactpose_seat",
+    "slantRange": [
+     14.495,
+     42.645
+    ],
+    "roll": "index",
+    "indexOut": true
+   },
+   "out": {
+    "index": {
+     "source": "nra_rule2",
+     "why": "the index finger lies straight along the side of the frame, off the trigger"
+    }
+   },
+   "reference": {
+    "thumb": [
+     27.5,
+     13.0
+    ],
+    "index": [
+     42.6,
+     64.7,
+     40.2
+    ],
+    "middle": [
+     60.8,
+     82.1,
+     50.2
+    ],
+    "ring": [
+     68.9,
+     82.9,
+     42.1
+    ],
+    "pinky": [
+     74.2,
+     69.9,
+     43.1
+    ]
+   },
+   "referenceFrom": [
+    "use/hammer",
+    "use/flashlight"
+   ]
   },
   {
    "id": "shield",
    "label": "Shield",
    "hands": 1,
    "stage": 7,
-   "shape": "",
+   "shape": "The handle in the fist; the shield's back along the forearm with a small gap, its face away from the body.",
    "labels": [
     "Shield"
    ],
-   "missing": "No public measured shield grip with a free licence yet: greyed as reference missing."
+   "toward": {
+    "thumb": [
+     44.9,
+     62.0
+    ],
+    "index": [
+     80,
+     96.1,
+     84.6
+    ],
+    "middle": [
+     80,
+     101.7,
+     75.9
+    ],
+    "ring": [
+     84.5,
+     105.9,
+     77.6
+    ],
+    "pinky": [
+     90.7,
+     99.1,
+     71.3
+    ]
+   },
+   "stops": [
+    "prop",
+    "palm",
+    "neighbour",
+    "self"
+   ],
+   "source": "contactpose",
+   "towardSource": {
+    "fingers": "limits",
+    "thumb": "contactpose_p95"
+   },
+   "thumbBase": [
+    43.1,
+    -11.3
+   ],
+   "thumbBaseSource": "contactpose_thumb_base",
+   "thumbBaseMax": 70,
+   "thumbBaseMaxSource": "aaos_1965",
+   "thumbOpen": 13.4,
+   "thumbOpenSource": "contactpose_thumb_base",
+   "seat": {
+    "slant": 30.819,
+    "tilt": 3.555,
+    "where": [
+     -0.143,
+     0.187,
+     0.383
+    ],
+    "thick": 29.263,
+    "thickRange": [
+     25.238,
+     34.032
+    ],
+    "end": "either",
+    "carry": false,
+    "from": [
+     "hammer"
+    ],
+    "why": "the handle in the fist as measured hands hold a handle; the shield turned so its back lies along the forearm (a handle at the middle, a buckler: square to the forearm, in front of the fist)",
+    "source": "contactpose_seat",
+    "slantRange": [
+     14.495,
+     42.645
+    ],
+    "roll": "forearm",
+    "guard": false,
+    "depthOn": "handle"
+   },
+   "reference": {
+    "thumb": [
+     31.2,
+     12.5
+    ],
+    "index": [
+     46.6,
+     64.7,
+     42.4
+    ],
+    "middle": [
+     62.9,
+     88.0,
+     51.2
+    ],
+    "ring": [
+     69.8,
+     91.6,
+     43.6
+    ],
+    "pinky": [
+     74.2,
+     83.7,
+     46.6
+    ]
+   },
+   "referenceFrom": [
+    "use/hammer",
+    "use/pan"
+   ]
   }
  ]
 };

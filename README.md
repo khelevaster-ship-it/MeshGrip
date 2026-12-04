@@ -2,11 +2,11 @@
 
 <p align="center">A browser tool that puts a prop in a 3D character's hand and closes the fingers on it.<br>The third step after <a href="https://github.com/khelevaster-ship-it/Meshshears">MeshShears</a> (cut) and <a href="https://github.com/khelevaster-ship-it/MeshTailor">MeshTailor</a> (dress).</p>
 
-<p align="center"><img src="https://img.shields.io/badge/version-0.6%20stage%206-39c5cf" alt="Version 0.6, stage 6"> <img src="https://img.shields.io/badge/checks-proven%20by%20breaking-39c5cf" alt="Every check proven by breaking its feature"> <img src="https://img.shields.io/badge/runs%20in-your%20browser-8b949e" alt="Runs in your browser"> <img src="https://img.shields.io/badge/uploads-none-8b949e" alt="Your model is never uploaded"> <img src="https://img.shields.io/badge/licence-MIT-8b949e" alt="MIT licence"></p>
+<p align="center"><img src="https://img.shields.io/badge/version-0.7%20stage%207-39c5cf" alt="Version 0.7, stage 7"> <img src="https://img.shields.io/badge/checks-proven%20by%20breaking-39c5cf" alt="Every check proven by breaking its feature"> <img src="https://img.shields.io/badge/runs%20in-your%20browser-8b949e" alt="Runs in your browser"> <img src="https://img.shields.io/badge/uploads-none-8b949e" alt="Your model is never uploaded"> <img src="https://img.shields.io/badge/licence-MIT-8b949e" alt="MIT licence"></p>
 
 > [!NOTE]
 > **Being built, and AI-made.** Claude (Anthropic) writes the code and the checks, with the developer directing and
-> judging the results by eye. This is stage 6 of 9 (plan: docs/plan.md): a prop goes into a hand turned the way that kind of thing is held, the fingers close on it until their skin touches, the hands take three measured shapes (Open, Relaxed, Fist), and the file comes out ready for a game engine. Pistol and shield grips come next.
+> judging the results by eye. This is stage 7 of 9 (plan: docs/plan.md): a prop goes into a hand turned the way that kind of thing is held, the fingers close on it until their skin touches, a pistol and a shield have their own holds, a finger that misses gets a plain message and its own sliders, and the file comes out ready for a game engine. Two-hand grips come next.
 
 ## Start
 
@@ -19,7 +19,7 @@ Click the sword to pick it up, click his hand to put it there, and press **Expor
 
 ## What it does
 
-Now (stages 1 to 6):
+Now (stages 1 to 7):
 
 - Reads the figure's own bytes, with all **eight** bone weights a point (`JOINTS_0`/`WEIGHTS_0` and `JOINTS_1`/`WEIGHTS_1`).
   The file is only read; nothing in it is changed.
@@ -59,7 +59,21 @@ Now (stages 1 to 6):
   viewers. Nothing already in the file is rewritten: every accessor keeps its bytes (points, order, eight weights,
   joints, bind matrices, pictures). Unreal does not keep a prop hung on a bone (it makes extra bones), hence the socket.
 
-Coming, in order: pistol and shield (7), two hands (8), the failure sweep and release (9).
+- **Pistol and shield** (stage 7). A Pistol's grip goes in the palm at the slant (within the range measured hands hold a
+  handle) that lets its frame lie along the index finger; the middle, ring and little fingers close round the grip, the
+  index finger stays straight and lies along the frame, off the trigger (the gun-safety rule), and the thumb stays high
+  on the other side. A Shield's handle goes in the fist and the shield turns so its back lies along the forearm, its face
+  away from the body (a handle at the shield's middle, a buckler, turns it square to the forearm instead).
+- **When a finger misses** (stage 7). A good grip shows no sliders: the card says "Held. All fingers touch." When a
+  finger is stopped or misses, the tool first tries its own repairs, in order: it slides the hand along the handle
+  (within the handle), then turns a round handle about its own line, and says what it did ("I turned the prop 90
+  degrees about its handle"). Only a finger that still misses gets a row, with a plain message ("The handle is shorter
+  than the hand. The little finger closed beside it.") and its own **Curl** and **Spread** sliders. A finger you set
+  is marked "set by you" and the grip leaves it alone until you press **Automatic** on its row; **Drag the fingertip**
+  moves only those two sliders. A very thin or very thick handle gets one note saying so. On a thick handle the thumb
+  first straightens out of the way, then closes on it.
+
+Coming, in order: two hands (8), the failure sweep and release (9).
 
 ## Proof
 
@@ -78,7 +92,8 @@ Every feature has automatic checks, and each check is proven by breaking its fea
 | Closing on a prop: on handles 16 to 50 mm thick on both bodies every finger touches and none sinks in more than 0.3 mm, a thinner handle closes further; a sheet with no thickness stops the fingers; the line test; the thumb folds over the fingers on a thin handle and lands on a cup; the measured curl ratio; a 100,000-face prop in under 2 s | `node test/tighten_checks.js` | 9 pass; 6 breaks each fail |
 | Seating: on both test bodies and both hands a hammer's handle lies on the measured line across the palm (within 3 degrees and 2 mm), its head out past the index side, resting on the palm's skin (within 1.5 mm, under it by 1 mm at most); the guessed handle (narrow end, a spear's middle), an even bar unsure, the click, a prop 40 times too big sized, the hand slid down a sword's grip clear of its cross | `node test/seat_checks.js` | 10 pass; 7 breaks each fail |
 | Hand shapes: the fist stops at the palm, other fingers and its own finger, and no skin passes through (replayed in small steps); limits; speed; the clip (main finger bones only, rotation only, rest untouched, played back it matches the page within 0.1 mm), grip.json | `node test/pose_checks.js` | 36 pass; 13 breaks each fail |
-| The page (from disk): the test model, the card, the lit hands, picking up the prop and putting it in a hand, Fist and its undo, the export zip (figure untouched, the prop on a socket lands where it is in the hand), kept in the browser, refusals, the view controls with pin notes on, the phone layout, a zip of pieces (the figure, a Sword with its Handle, a Belt left out), a Sword seated by its grip, an even Club unsure and put right by one click, the hand closing on the Sword | `node test/page_checks.js` | 35 pass; 22 breaks each fail |
+| The page (from disk): the test model, the card, the lit hands, picking up the prop and putting it in a hand, Fist and its undo, the export zip (figure untouched, the prop on a socket lands where it is in the hand), kept in the browser, refusals, the view controls with pin notes on, the phone layout, a zip of pieces (the figure, a Sword with its Handle, a Belt left out), a Sword seated by its grip, an even Club unsure and put right by one click, the hand closing on the Sword; a good grip with no sliders, a short dagger opening only the little finger's row with its message, a finger set by hand kept when the hand closes again, the fingertip drag moving only that finger | `node test/page_checks.js` | 39 pass; 26 breaks each fail |
+| Holding (stage 7): the short sword's index finger bends round the grip after the automatic turn, on both bodies; a thick handle's thumb stands out of the way and ends on it, not in it; the pistol's index finger straight along the frame (within 35 degrees of its line) with the other three round the grip, on both bodies; the strap shield's back along the forearm (within 15 degrees, under 6 cm away) with four fingers on its handle; a low-poly handle still meets the palm; a flat 60 cm back in under 10 s; a 6 cm dagger handle names only the little finger, in plain words; the thin and thick notes | `node test/grip_checks.js` | 10 pass; 8 breaks each fail |
 | Blender opens the export with the prop riding the hand, and plays the grip clip | `python3 -I test/roundtrip_blender.py` | 8 pass; 3 breaks fail |
 
 The page checks run in Chromium through Playwright (`npm i playwright`).
@@ -100,6 +115,7 @@ The page checks run in Chromium through Playwright (`npm i playwright`).
 - `glb_core.js` reads a `.glb`'s own bytes and appends to it; `hand_core.js` reads the skeleton, the hands and the
   finger skin; `pose_core.js` bends the fingers (the hinge, the stops on the skin, the clip's keys); `prop_core.js`
   seats a prop (the handle's line, its working end, the palm's skin, the size, the guessed handle and the click);
+  `grip_core.js` holds a prop (seat, close, the automatic repairs, and the plain message for each miss);
   `held_core.js` sorts a zip of pieces by the shared labels.
 - `grips/grip_table.json` and `grips/reference/` are the grip table and its measured numbers; `grip_table.js` is made
   from them by `tools/make_grip_table.py`, `grips/reference/contactpose.json` by
@@ -107,8 +123,9 @@ The page checks run in Chromium through Playwright (`npm i playwright`).
   `tools/measure_seat.py`.
 - `skeleton_rules.json` and `SKELETON.md` come from MeshTailor; `skeleton_names.js` is made from them by
   `tools/make_skeleton_names.py`.
-- `test_model/` is Tobb, dressed in MeshTailor (`tools/make_test_model.py`); `test/` holds the checks and `test/data`
-  two test figures.
+- `test_model/` is Tobb, dressed in MeshTailor (`tools/make_test_model.py`); `test/` holds the checks, `test/data`
+  two test figures and the test props (`tools/make_test_prop.js`: a sword, a pistol, a strap shield and a buckler,
+  measuring shapes at real sizes).
 - `docs/findings.md`: what each stage found out (file formats, the Unreal import, the hand data).
 
 ## Disclosure and credits

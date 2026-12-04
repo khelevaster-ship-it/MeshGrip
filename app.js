@@ -211,10 +211,11 @@
   }
   // the prop's world points, and which of them are its Handle piece
   function propPoints() {
-    const g = S.prop.object, P = [], handle = [], v = new THREE.Vector3(); g.updateMatrixWorld(true);
-    g.traverse(o => { if (!o.isMesh) return; const a = o.geometry.attributes.position, isH = /handle|hilt|grip|haft/i.test(o.name || (o.parent && o.parent.name) || "");
-      for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); if (isH) handle.push(P.length / 3); P.push(v.x, v.y, v.z); } });
-    return { P: new Float32Array(P), handle };
+    const g = S.prop.object, P = [], handle = [], faces = [], v = new THREE.Vector3(); g.updateMatrixWorld(true);
+    g.traverse(o => { if (!o.isMesh) return; const a = o.geometry.attributes.position, ix = o.geometry.index, base = P.length / 3, isH = /handle|hilt|grip|haft/i.test(o.name || (o.parent && o.parent.name) || "");
+      for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); if (isH) handle.push(P.length / 3); P.push(v.x, v.y, v.z); }
+      const n = ix ? ix.count : a.count; for (let i = 0; i < n; i++) faces.push(base + (ix ? ix.getX(i) : i)); });
+    return { P: new Float32Array(P), handle, faces };
   }
   // the prop's faces in the world, 9 numbers a face (what the fingers close on)
   function propTris() {
@@ -228,7 +229,10 @@
   function closeOn(side) {
     const rec = S.prop && S.prop.recipe && window.MeshGripTable.recipes.find(r => r.id === S.prop.recipe);
     if (!rec || rec.missing || !rec.toward || S.noClose) return;
-    const t0 = performance.now(); S.pose[side] = computePose(side, rec.id, { prop: { tris: propTris() } }); S.poseMs = performance.now() - t0;
+    const t0 = performance.now(), hd = S.prop.held;
+    if (hd && hd.side === side) { const p = hd.pose; S.pose[side] = { recipe: rec.id, turns: p.turns, bends: p.bends, stops: p.stops, fit: p.fit, misses: hd.misses, repairs: hd.repairs, notes: hd.notes, set: hd.set }; }
+    else S.pose[side] = computePose(side, rec.id, { prop: { tris: propTris() } });
+    S.poseMs = performance.now() - t0;
     S.poseSide = side; applyPose(); drawHands(); showPose(); updateExport();
   }
   function openHand(side) { if (S.pose && S.pose[side] && S.pose[side].fit) { S.pose[side] = null; applyPose(); drawHands(); showPose(); updateExport(); } }
@@ -236,7 +240,8 @@
   function seatHand(side) {
     const r = S.figure.report, rep = r.hands[side], W = r.skel.world, at = j => [W[j][12], W[j][13], W[j][14]], sh = PoseCore.handShape(r, side);
     if (!rep.palmSkin) rep.palmSkin = PropCore.palmSkinOf(r.meshes, rep.hand, m => (m.lead || (m.lead = HandCore.leadBones(m))).lead);
-    return { wrist: at(rep.hand), index: at(rep.chains.index[0]), middle: at(rep.chains.middle[0]), pinky: at(rep.chains.pinky[0]), normal: sh.normal, palmSkin: rep.palmSkin, side };
+    const el = r.skel.names.indexOf(side === "r" ? "lowerarm_r" : "lowerarm_l");
+    return { wrist: at(rep.hand), elbow: el >= 0 ? at(el) : null, indexTip: rep.tips.index ? rep.tips.index.at : null, index: at(rep.chains.index[0]), middle: at(rep.chains.middle[0]), pinky: at(rep.chains.pinky[0]), normal: sh.normal, palmSkin: rep.palmSkin, side };
   }
   // put the prop in a hand. With a recipe (stage 5): turned so its handle lies on the measured line across the palm,
   // working end out past the index side, the hand at the handle, resting on the palm's skin. With none: its handle's
@@ -247,7 +252,15 @@
       const pp = propPoints(); let idx = pp.handle.length >= 8 ? pp.handle : null;
       if (clicked) idx = PropCore.handleAt(pp.P, clicked, seatHand(hand.side).palmSkin.length ? PropCore.palmFrame(seatHand(hand.side)).L : 0.09);
       else if (!idx && S.prop.clickAt) idx = PropCore.handleAt(pp.P, S.prop.clickAt, PropCore.palmFrame(seatHand(hand.side)).L);
-      const r = PropCore.seat(seatHand(hand.side), pp.P, idx, recipe, { clicked: !!(clicked || (!pp.handle.length && S.prop.clickAt)) });
+      const isClick = !!(clicked || (!pp.handle.length && S.prop.clickAt)); let r; S.prop.held = null;
+      // stage 7: seat and close together, with the automatic repairs (slide along the handle, turn a round handle); what
+      // still misses is named finger by finger. Fingers set by hand on this hand stay as they were set
+      if (recipe.toward && window.GripCore) {
+        const tris = []; for (const i of pp.faces) tris.push(pp.P[i * 3], pp.P[i * 3 + 1], pp.P[i * 3 + 2]);
+        const set = S.pose && S.pose[hand.side] && S.pose[hand.side].set && Object.keys(S.pose[hand.side].set).length ? S.pose[hand.side].set : undefined;
+        const h = GripCore.hold(S.figure.report, hand.side, seatHand(hand.side), { P: pp.P, handle: idx, tris, faces: pp.faces }, recipe, window.MeshGripTable, { clicked: isClick, set });
+        r = h.seat; S.prop.held = { side: hand.side, pose: h.pose, misses: h.misses, repairs: h.repairs, notes: h.notes, set: set ? Object.assign({}, set) : {} };
+      } else r = PropCore.seat(seatHand(hand.side), pp.P, idx, recipe, { clicked: isClick, faces: pp.faces });
       const M = new THREE.Matrix4().fromArray(r.M).multiply(g.matrixWorld); M.decompose(g.position, g.quaternion, g.scale); g.updateMatrixWorld(true);
       S.prop.seatReport = r.report; S.prop.recipe = recipe.id;
     } else { const handle = propHandle().centre; g.position.add(hand.palm.clone().sub(handle)); g.updateMatrixWorld(true); }
@@ -315,16 +328,73 @@
     if (!p) { el.textContent = "The " + SIDE_NAME[side] + " hand is as it came in the file."; return; }
     const rec = window.MeshGripTable.recipes.find(x => x.id === p.recipe);
     let line = (RECIPE_NAME[p.recipe] || (rec ? rec.label + " grip" : p.recipe)) + " on the " + SIDE_NAME[side] + " hand.";
+    const misses = p.misses || [];
     if (p.fit) {
-      const on = PoseCore.FINGERS.filter(f => p.fit.touch[f]).map(f => NAMES[f].toLowerCase()), off = PoseCore.FINGERS.filter(f => !p.fit.touch[f]).map(f => NAMES[f].toLowerCase());
+      const on = PoseCore.FINGERS.filter(f => p.fit.touch[f]).map(f => NAMES[f].toLowerCase());
+      if (!misses.length && !(p.notes || []).length) line += " Held. All fingers touch.";
       line += on.length ? " Touching the prop: " + on.join(", ") + "." : " No finger reaches the prop.";
-      if (off.length) line += " Not on it: " + off.join(", ") + (p.fit.touch.thumb || rec.id !== "sword" ? "." : " (the thumb lies over the fingers).");
+      if ((p.repairs || []).length) line += " " + p.repairs.join(", and ") + ".";
     }
     if (p.recipe === "fist") {
       const touched = Object.entries(p.stops).filter(([, w]) => w.includes("touch")).map(([f]) => NAMES[f].toLowerCase());
       line += touched.length ? " Stopped where the skin meets: " + touched.join(", ") + "." : " Every finger closed to its limit.";
     }
     el.textContent = line;
+    showRows(side, p, rec, misses);
+  }
+  /* ---------- a miss: only the missed finger's row, with its message (stage 7) ---------- */
+  // A good grip shows no sliders. A finger that missed (or one set by you) gets a row: the message, Curl and Spread, and
+  // Automatic; under it, Drag the fingertip moves only those two sliders.
+  function showRows(side, p, rec, misses) {
+    const box = $("missRows"); box.innerHTML = "";
+    const notes = (p && p.notes) || []; for (const n of notes) { const d = document.createElement("div"); d.className = "repair"; d.textContent = n.text; box.appendChild(d); }
+    if (!p || !p.fit) return;
+    const missed = new Map(misses.map(m => [m.finger, m])), setBy = new Set(Object.keys(p.set || {}));
+    const rowsFor = PoseCore.FINGERS.filter(f => missed.has(f) || setBy.has(f));
+    for (const f of rowsFor) {
+      const r = S.figure.report, set = (p.set || {})[f], curl = set ? set.curl : PoseCore.curlOf(r, side, p.recipe, window.MeshGripTable, f, p.bends[f]), spread = set ? set.spread || 0 : 0;
+      const row = document.createElement("div"); row.className = "missRow"; row.id = "row-" + f; row.dataset.finger = f;
+      row.innerHTML = "<div class=\"missText\">" + esc(set ? NAMES[f] + ": set by you." : missed.get(f).text) + "</div>" +
+        "<label>Curl <input type=\"range\" id=\"curl-" + f + "\" min=\"0\" max=\"100\" value=\"" + Math.round(curl * 100) + "\"></label>" +
+        (f === "thumb" ? "" : "<label>Spread <input type=\"range\" id=\"spread-" + f + "\" min=\"-20\" max=\"20\" value=\"" + Math.round(spread) + "\"></label>") +
+        "<div class=\"row\"><button id=\"auto-" + f + "\"" + (set ? "" : " disabled") + " title=\"Let the grip close this finger again\">Automatic</button><a href=\"#\" id=\"drag-" + f + "\" class=\"dragLink\">Drag the fingertip</a></div>";
+      box.appendChild(row);
+      const read = () => ({ curl: $("curl-" + f).value / 100, spread: $("spread-" + f) ? +$("spread-" + f).value : 0 });
+      for (const id of ["curl-" + f, "spread-" + f]) { const inp = $(id); if (!inp) continue;
+        inp.addEventListener("pointerdown", () => pushUndo()); inp.addEventListener("keydown", () => pushUndo());
+        inp.addEventListener("input", () => { const v = read(); setByHand(side, f, v.curl, v.spread); });
+        inp.addEventListener("change", () => { showPose(); remember(); }); }
+      $("auto-" + f).addEventListener("click", () => automatic(side, f));
+      $("drag-" + f).addEventListener("click", e => { e.preventDefault(); S.dragTip = { side, f }; toast("Drag on the view: the " + NAMES[f].toLowerCase() + " fingertip follows. Let go to finish.", 3500); });
+    }
+  }
+  // a finger set by hand: only its bones move, and the grip leaves it alone until Automatic
+  function setByHand(side, f, curl, spread) {
+    const p = S.pose[side]; if (!p) return; const turns = new Map(p.turns), set = Object.assign({}, p.set || {}, { [f]: { curl, spread } }), bends = Object.assign({}, p.bends);
+    bends[f] = PoseCore.setFinger(S.figure.report, side, p.recipe, window.MeshGripTable, f, curl, spread, turns);
+    S.pose[side] = Object.assign({}, p, { turns, bends, set }); applyPose(); drawHands();
+  }
+  // Automatic on a row: that finger closes on the prop again; fingers still set by hand stay as set
+  function automatic(side, f) {
+    const p = S.pose[side], rec = window.MeshGripTable.recipes.find(x => x.id === p.recipe); if (!p || !S.prop || !S.prop.seat) return; pushUndo();
+    const rest = Object.assign({}, p.set || {}); delete rest[f]; const keepSet = rest;
+    const np = PoseCore.poseHand(S.figure.report, side, p.recipe, window.MeshGripTable, null, { prop: { tris: propTris() }, set: keepSet });
+    const rv = GripCore.review(S.figure.report, side, np, { report: S.prop.seatReport }, rec, window.MeshGripTable, { set: keepSet });
+    S.pose[side] = { recipe: p.recipe, turns: np.turns, bends: np.bends, stops: np.stops, fit: np.fit, misses: rv.misses, notes: rv.notes, repairs: p.repairs, set: keepSet };
+    applyPose(); drawHands(); showPose(); remember();
+  }
+  // the fingertip drag: the Curl and Spread that bring the tip nearest the cursor on screen, set through the sliders
+  function dragTip(cx, cy) {
+    const d = S.dragTip, p = d && S.pose[d.side]; if (!p) return; const r = S.figure.report, rect = canvas.getBoundingClientRect();
+    let best = null; const v = new THREE.Vector3();
+    for (let c = 0; c <= 20; c++) for (let sp = -20; sp <= 20; sp += d.f === "thumb" ? 100 : 4) {
+      const t = new Map(p.turns); PoseCore.setFinger(r, d.side, p.recipe, window.MeshGripTable, d.f, c / 20, sp, t);
+      const q = PoseCore.tipAt(r, d.side, d.f, t); if (!q) return; v.set(q[0], q[1], q[2]).project(camera);
+      const sx = rect.left + (v.x + 1) / 2 * rect.width, sy = rect.top + (1 - v.y) / 2 * rect.height, e = Math.hypot(sx - cx, sy - cy);
+      if (!best || e < best.e) best = { e, curl: c / 20, spread: d.f === "thumb" ? 0 : sp };
+    }
+    if ($("curl-" + d.f)) $("curl-" + d.f).value = Math.round(best.curl * 100); if ($("spread-" + d.f)) $("spread-" + d.f).value = best.spread;
+    setByHand(d.side, d.f, best.curl, best.spread);
   }
   $("poseR").addEventListener("click", () => { S.poseSide = "r"; showPose(); });
   $("poseL").addEventListener("click", () => { S.poseSide = "l"; showPose(); });
@@ -473,6 +543,7 @@
     if (e.button === 1 || (e.button === 2 && e.shiftKey)) { drag = { kind: "pan" }; e.preventDefault(); return; }
     if (e.button === 2 || (e.button === 0 && spaceDown)) { drag = { kind: "rotate" }; return; }
     if (e.button !== 0) return;
+    if (S.dragTip && S.pose[S.dragTip.side]) { pushUndo(); drag = { kind: "tip" }; dragTip(e.clientX, e.clientY); return; }
     // a click while carrying the prop puts it down: in the hand under the cursor, or where it is
     if (S.hold) { putDown(S.hover); drag = { kind: "none" }; return; }
     if (pinNotes && !S.noPinNotes && pinNotes.active()) { drag = e.pointerType === "touch" ? { kind: "pintap", x: e.clientX, y: e.clientY } : pinNotes.tryDrop(e.clientX, e.clientY) && { kind: "none" }; return; }
@@ -495,6 +566,7 @@
       return;
     }
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (drag.kind === "tip") { dragTip(e.clientX, e.clientY); return; }
     if (drag.kind === "rotate") rotateBy(dx, dy); else if (drag.kind === "pan") panBy(dx, dy);
     else if (drag.kind === "pintap" && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) drag = { kind: "rotate" };
   });
@@ -522,6 +594,7 @@
   function endPointer(e) {
     pointers.delete(e.pointerId);
     if (drag && drag.kind === "pintap" && pinNotes) pinNotes.tryDrop(drag.x, drag.y);
+    if (drag && drag.kind === "tip") { S.dragTip = null; showPose(); remember(); }
     if (!pointers.size) drag = null;
   }
   canvas.addEventListener("pointerup", endPointer); canvas.addEventListener("pointercancel", endPointer);
@@ -668,6 +741,6 @@
   /* ---------- start ---------- */
   resize(); placeCamera(); applyTheme(); requestAnimationFrame(frame);
   showProp(); updateUndo(); showPose();
-  window.__meshgripApi = { openFigure, openProp, loadTestModel, pinNotes: () => pinNotes, camera, legend: LEGEND, rotateBy, orbit: () => S.orbit, handPlaces, exportBytes, exportFiles, seat: side => { const h = handPlaces().find(x => x.side === side); if (h && S.prop) { pushUndo(); seatIn(h); closeOn(side); showProp(); remember(); kick(); } }, undo, redo, resume, recall, setPose, pose: () => S.pose,
+  window.__meshgripApi = { setByHand, automatic, dragTip, startDrag: (side, f) => { S.dragTip = { side, f }; }, openFigure, openProp, loadTestModel, pinNotes: () => pinNotes, camera, legend: LEGEND, rotateBy, orbit: () => S.orbit, handPlaces, exportBytes, exportFiles, seat: side => { const h = handPlaces().find(x => x.side === side); if (h && S.prop) { pushUndo(); seatIn(h); closeOn(side); showProp(); remember(); kick(); } }, undo, redo, resume, recall, setPose, pose: () => S.pose,
     screenOf: v => { const p = v.clone().project(camera), r = canvas.getBoundingClientRect(); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; } };
 })();

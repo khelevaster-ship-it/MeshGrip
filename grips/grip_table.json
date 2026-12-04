@@ -203,9 +203,36 @@
    "labels": [
     "Pistol"
    ],
-   "reference": null,
-   "source": null,
-   "missing": "No public measured pistol grip with a free licence yet: greyed as reference missing."
+   "reference": [
+    "use/hammer",
+    "use/flashlight"
+   ],
+   "source": "contactpose",
+   "seat": {
+    "from": [
+     "hammer"
+    ],
+    "end": "thumb",
+    "roll": "index",
+    "why": "the grip held in the palm as measured hands hold a handle (a hammer's); the frame and barrel turned to point where the index finger points"
+   },
+   "bend": {
+    "toward": "limits",
+    "thumb": "contactpose_max_p95",
+    "stops": [
+     "prop",
+     "palm",
+     "neighbour",
+     "self"
+    ]
+   },
+   "out": {
+    "index": {
+     "source": "nra_rule2",
+     "why": "the index finger lies straight along the side of the frame, off the trigger"
+    }
+   },
+   "shape": "Grip in the palm, the middle, ring and little fingers round it; the index finger straight along the frame; the thumb high on the other side, not folded over the fingers."
   },
   {
    "id": "shield",
@@ -215,9 +242,33 @@
    "labels": [
     "Shield"
    ],
-   "reference": null,
-   "source": null,
-   "missing": "No public measured shield grip with a free licence yet: greyed as reference missing."
+   "reference": [
+    "use/hammer",
+    "use/pan"
+   ],
+   "source": "contactpose",
+   "seat": {
+    "from": [
+     "hammer"
+    ],
+    "end": "either",
+    "roll": "forearm",
+    "guard": false,
+    "depthOn": "handle",
+    "why": "the handle in the fist as measured hands hold a handle; the shield turned so its back lies along the forearm (a handle at the middle, a buckler: square to the forearm, in front of the fist)"
+   },
+   "bend": {
+    "toward": "limits",
+    "thumb": "contactpose_max_p95",
+    "thumb_base": "contactpose_folded",
+    "stops": [
+     "prop",
+     "palm",
+     "neighbour",
+     "self"
+    ]
+   },
+   "shape": "The handle in the fist; the shield's back along the forearm with a small gap, its face away from the body."
   }
  ]
 }

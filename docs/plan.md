@@ -24,6 +24,13 @@
 >   (docs/findings.md 14). The breaks `nolimit` and `nopalmstop` stay with the fist's checks (pose_checks), where they
 >   already are; `test_model_checks` waits for the final test model (stage 9).
 
+> - **Stage 7 (4 Dec, docs/findings.md 16 to 19):** the pistol and shield recipes, the automatic repairs (slide, then
+>   turn a round handle; easing the spread is not built, as the closing never moves the spread), the plain message for
+>   each miss, the per-finger rows with Curl, Spread, Automatic and Drag the fingertip, and the thin and thick notes.
+>   The thick handle's thumb straightens out of the way first; the short sword is freed by the turn. Breaks added beyond
+>   the plan's list: `pistolroll`, `norepair`, `thumbinside`, `facefill`, `bigfaces` (grip_checks). The buckler is not
+>   solved (stage 9).
+
 ## 1. Summary for the owner
 
 **What v1 does.** You open a dressed figure from MeshTailor and drop a prop. The prop's name says what it is (Sword, Dagger, Pistol and so on). You pick it up and click a hand. MeshGrip turns the handle into the palm the way that kind of thing is held, sizes it if it came in far too big or small, and closes each finger until its skin touches. The thumb goes last, on its own path. With no prop, the card gives Open, Relaxed and Fist.

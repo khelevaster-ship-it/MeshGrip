@@ -14,6 +14,7 @@ const BREAKS = {
   seatpage: "the page seats the prop as it came (no recipe)", closepage: "the hand stays open on the prop", clickrepair: "a click on an unsure prop picks it up instead of setting its handle",
   zipsort: "a dropped zip is refused, not sorted", zipcopy: "the paired Handle is not put in the prop",
   zipbones: "the zip's figure carries the prop's nodes (Unreal makes them extra bones)", socketoff: "the prop's own file is not placed for the socket",
+  alwayssliders: "every finger's row shows, even on a good grip", missquiet: "a missed finger's row and message are not shown", overrideset: "a finger set by hand is closed again when the hand closes", dragbones: "the fingertip drag moves another finger too",
 };
 module.exports = { BREAKS };
 if (require.main !== module) return;
@@ -41,11 +42,15 @@ const EDITS = {
   zipsort: ["app.js", "if (/\\.zip$/i.test(f.name) && !S.noZip) {", "if (false) {"],
   zipcopy: ["app.js", "await openProp(files[it.name], it.handle ? files[it.handle] : null);", "await openProp(files[it.name], null);"],
   socketoff: ["app.js", "socket.clone().invert().multiply(place).toArray()", "place.toArray()"],
+  alwayssliders: ["app.js", "const rowsFor = PoseCore.FINGERS.filter(f => missed.has(f) || setBy.has(f));", "const rowsFor = PoseCore.FINGERS.filter(f => p.misses && (missed.set(f, missed.get(f) || { text: \"\" }), true));"],
+  missquiet: ["app.js", "const misses = p.misses || [];", "const misses = [];"],
+  overrideset: ["app.js", "const set = S.pose && S.pose[hand.side] && S.pose[hand.side].set && Object.keys(S.pose[hand.side].set).length ? S.pose[hand.side].set : undefined;", "const set = undefined;"],
+  dragbones: ["app.js", "    setByHand(d.side, d.f, best.curl, best.spread);\n", "    setByHand(d.side, d.f, best.curl, best.spread); if (d.f !== \"ring\") setByHand(d.side, \"ring\", best.curl, best.spread);\n"],
 };
 // the page in a temporary folder, with the break's edit made there (the real files are never touched)
 function copyPage() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "meshgrip-"));
-  for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "hand_core.js", "pose_core.js", "grip_table.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js", "labels.js", "held_core.js", "prop_core.js"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
+  for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "hand_core.js", "pose_core.js", "grip_table.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js", "labels.js", "held_core.js", "prop_core.js", "grip_core.js"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
   for (const d of ["vendor", "test_model"]) { fs.mkdirSync(path.join(tmp, d)); for (const f of fs.readdirSync(path.join(DIR, d))) fs.copyFileSync(path.join(DIR, d, f), path.join(tmp, d, f)); }
   if (B && EDITS[B]) { const [f, a, b] = EDITS[B], p = path.join(tmp, f), s = fs.readFileSync(p, "utf8"); if (!s.includes(a)) throw new Error("break " + B + " found nothing to change"); fs.writeFileSync(p, s.replace(a, b)); }
   return tmp;
@@ -191,6 +196,39 @@ function copyPage() {
       if (fx.holding) await page.keyboard.press("Escape");
       check("unsure: a Club with no Handle and both ends alike says it is not sure, on the card", un.sure === false && /not sure/.test(un.note), JSON.stringify(un));
       check("click: one click on the unsure prop sets its handle there and seats it again, sure (break clickrepair)", fx.from === "click" && fx.sure && !fx.note && !fx.holding, JSON.stringify(fx)); }
+    // stage 7: a good grip shows no sliders; a planted miss opens only that finger's row with its plain message; a finger
+    // set by hand stays as set when the hand closes again; the fingertip drag moves only that finger, through its sliders
+    { await page.setInputFiles("#modelInput", path.join(__dirname, "data", "test_sword.glb")); await page.waitForFunction(() => window.__meshgrip.prop && window.__meshgrip.prop.name === "test_sword.glb", null, { timeout: 20000 }).catch(() => {});
+      await page.evaluate(() => window.__meshgripApi.seat("r"));
+      const good = await page.evaluate(() => ({ sliders: document.querySelectorAll("#missRows input[type=range]").length, rows: document.querySelectorAll("#missRows .missRow").length, text: document.getElementById("poseStatus").textContent }));
+      check("good grip: the test sword held shows no sliders and says \"Held. All fingers touch.\" (break alwayssliders)", good.sliders === 0 && good.rows === 0 && /Held\. All fingers touch\./.test(good.text), JSON.stringify(good));
+      // a dagger whose handle (6 cm, a Handle piece) is shorter than the hand, with a cross and a blade
+      const V = [], Fc = [], ring = (x, r, k) => { const a = k / 16 * 2 * Math.PI; return "v " + x.toFixed(4) + " " + (r * Math.cos(a)).toFixed(4) + " " + (r * Math.sin(a)).toFixed(4); };
+      for (let i = 0; i <= 12; i++) for (let k = 0; k < 16; k++) V.push(ring(i * 0.005, 0.011, k));
+      for (let i = 0; i < 12; i++) for (let k = 0; k < 16; k++) { const a = i * 16 + k + 1, b = i * 16 + (k + 1) % 16 + 1; Fc.push("f " + a + " " + b + " " + (a + 16), "f " + b + " " + (b + 16) + " " + (a + 16)); }
+      const boxObj = (n0, x0, x1, y0, y1, z0, z1) => { const v = [], f = []; for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) v.push("v " + x + " " + y + " " + z); for (const [a, b, c, d] of [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]) f.push("f " + [a, b, c].map(i => i + n0).join(" "), "f " + [a, c, d].map(i => i + n0).join(" ")); return { v, f }; };
+      const cr = boxObj(V.length + 1, 0.06, 0.075, -0.04, 0.04, -0.008, 0.008), bl = boxObj(V.length + 9, 0.075, 0.26, -0.015, 0.015, -0.002, 0.002);
+      fs.writeFileSync(path.join(tmp, "Dagger.obj"), "o Handle\n" + V.join("\n") + "\n" + Fc.join("\n") + "\no Dagger\n" + cr.v.concat(bl.v).join("\n") + "\n" + cr.f.concat(bl.f).join("\n") + "\n");
+      await page.setInputFiles("#modelInput", path.join(tmp, "Dagger.obj")); await page.waitForFunction(() => window.__meshgrip.prop && window.__meshgrip.prop.name === "Dagger.obj", null, { timeout: 20000 }).catch(() => {});
+      await page.evaluate(() => window.__meshgripApi.seat("r"));
+      const miss = await page.evaluate(() => ({ rows: [...document.querySelectorAll("#missRows .missRow")].map(r => r.dataset.finger), text: [...document.querySelectorAll("#missRows .missText")].map(e => e.textContent), sliders: document.querySelectorAll("#missRows input[type=range]").length }));
+      check("miss: a dagger handle shorter than the hand opens only the little finger's row, saying \"The handle is shorter than the hand. The little finger closed beside it.\" (break missquiet)",
+        miss.rows.length === 1 && miss.rows[0] === "pinky" && miss.text[0] === "The handle is shorter than the hand. The little finger closed beside it." && miss.sliders === 2, JSON.stringify(miss));
+      // the little finger set by hand (Curl 30), then the hand closed again: it stays at 30, marked set by you
+      await page.evaluate(() => { const c = document.getElementById("curl-pinky"); if (!c) return; c.dispatchEvent(new Event("pointerdown")); c.value = 30; c.dispatchEvent(new Event("input")); c.dispatchEvent(new Event("change")); });
+      const setB = await page.evaluate(() => window.__meshgrip.pose.r && window.__meshgrip.pose.r.bends.pinky.slice());
+      await page.evaluate(() => window.__meshgripApi.seat("r"));
+      const after = await page.evaluate(() => ({ b: window.__meshgrip.pose.r.bends.pinky.slice(), row: (document.querySelector("#row-pinky .missText") || {}).textContent || "", set: !!(window.__meshgrip.pose.r.set || {}).pinky }));
+      check("set by you: the little finger set to Curl 30 stays there when the hand closes again, and its row says so (break overrideset)", !!setB && after.set && after.b.every((x, k) => Math.abs(x - setB[k]) < 0.01) && /set by you/.test(after.row), JSON.stringify({ setB, after }));
+      // the fingertip drag: only the little finger's bones move, and its two sliders follow
+      const bonesNow = () => page.evaluate(() => { const S = window.__meshgrip, ch = S.figure.report.hands.r.chains, out = {}; for (const f in ch) out[f] = ch[f].map(j => S.figure.bones.get(j).quaternion.toArray()); return out; });
+      const b0 = await bonesNow(), c0 = await page.evaluate(() => document.getElementById("curl-pinky") && +document.getElementById("curl-pinky").value);
+      const tipS = await page.evaluate(() => { const S = window.__meshgrip, q = PoseCore.tipAt(S.figure.report, "r", "pinky", S.pose.r.turns); return window.__meshgripApi.screenOf(new THREE.Vector3(...q)); });
+      await page.evaluate(() => window.__meshgripApi.startDrag("r", "pinky"));
+      await page.mouse.move(tipS.x, tipS.y); await page.mouse.down(); await page.mouse.move(tipS.x + 30, tipS.y + 40, { steps: 4 }); await page.mouse.up();
+      const b1 = await bonesNow(), c1 = await page.evaluate(() => document.getElementById("curl-pinky") && +document.getElementById("curl-pinky").value);
+      const movedF = Object.keys(b0).filter(f => b0[f].some((q, k) => q.some((x, i) => Math.abs(x - b1[f][k][i]) > 1e-6)));
+      check("drag: dragging the little fingertip moves only the little finger, through its Curl and Spread sliders (break dragbones)", movedF.length === 1 && movedF[0] === "pinky" && c1 !== c0, "moved: " + movedF.join(", ") + "; curl " + c0 + " → " + c1); }
     check("no script errors", !errors.length, errors.join(" | "));
     if (!B) fs.copyFileSync(path.join(tmp, "view.png"), path.join(DIR, "docs", "img", "stage1_hands.png"));
     // the phone

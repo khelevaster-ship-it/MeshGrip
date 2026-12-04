@@ -113,3 +113,40 @@ Also found:
     - **The thumb in a thick handle's way.** On the owner's mallet (a 58 mm handle) the resting thumb's tip already sits
       3.5 mm inside the handle when the handle meets the palm, so closing cannot take it out. The thumb needs to stand
       out of the way first; that is the thick-handle case. The four fingers close on it as they should.
+
+# What stage 7 found out (4 Dec 2026)
+
+16. **The two stage 6 cases, closed.**
+    - **The thick handle's thumb.** Straightening the thumb's own two joints (to 0, the AAOS extension) takes it out of
+      the owner's mallet handle by itself (6.9 mm inside at rest, 6.5 mm clear after); its base then folds 21 degrees
+      across and the thumb closes onto the handle (0.7 mm off it, nothing inside). If straightening is not enough, the
+      base turns back toward the palm's plane, at most to the least palmar angle measured hands hold (13.4 degrees,
+      ContactPose 5th percentile). A plain round 58 mm bar does not put the thumb inside on the test bodies; the check
+      makes the case by moving the seated bar until the resting thumb tip is 3.5 mm inside it, as on the mallet.
+    - **The short sword grip.** Sliding the hand further down or holding the grip squarer did not free the index
+      finger: the resting index finger already reaches past the cross's plane (its tip 1.5 mm from the cross), so it
+      stops at its first step. Turning the sword 90 degrees about its round grip puts the cross's narrow side to the
+      finger, and the index finger then bends round the grip below it (knuckle +12, middle joint +18 degrees, as on a
+      plain handle). On the boy the slide alone frees it. These are the automatic repairs of plan section 9 (slide, then
+      turn a round handle); the third, easing the spread, is not built: the closing does not move the spread, so there
+      is nothing to ease. A finger beside the end of a handle shorter than the hand gets no repair (none can help).
+17. **The pistol (no measured pistol grip is free to use).** The grip is held as measured hands hold a handle (the
+    hammer's seat and curl, ContactPose); the index finger follows the first rule of safe gun handling (NRA: keep the
+    finger off the trigger; it rests straight along the frame): its outer joints stay at 0 and only its knuckle closes,
+    until its skin meets the frame. The frame's angle to the grip is the pistol's own (70 degrees on the test pistol),
+    so the frame can lie along the index finger only at one slant of the grip across the palm; the seat takes that
+    slant from within the measured range (14.5 to 42.6 degrees). On the test bodies the index finger then lies 26
+    (man) and 34 (boy) degrees off the frame's line: its knuckle closes 30 to 40 degrees before it meets the frame's
+    side. The thumb is not folded over the fingers; it stays high and closes onto the grip.
+18. **The shield.** A strap shield's back lies along the forearm (5 degrees off it, 1.5 to 2.7 cm from the wrist to
+    mid-forearm on the test shield), its plate behind the back of the hand, its long side running back along the arm.
+    Read on the shield without its handle, by the middle of its outline (a finely cut handle pulled the mean of the
+    points to itself). Two things the test shield showed: a handle cut with points only at its ends (17 cm apart)
+    never met the palm, as both ends lay past it, so a handle's long faces are now filled with points every 5 mm for
+    that test; and the shield's flat back as two 60 cm triangles overflowed the fingers' face grid, so faces far bigger
+    than the grid's cells are cut into quarters (only the pieces in reach kept).
+    **Not solved: the buckler** (a 30 cm shield held by a bar across the hole behind its boss). Turned square to the
+    forearm, its plate passes through the man's knuckles at the 13 cm hole, and the index, ring and little fingers are
+    stopped. The card says so plainly ("stopped by another part of the prop"). Left for stage 9's failure sweep.
+19. **Speed.** A clean hold is one try (0.5 to 3 s in node on the test props); a repair adds a try for each step,
+    at most five; the test sword takes two (7 s on the man). The shield is measured on its faces near the hand only.

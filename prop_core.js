@@ -5,8 +5,9 @@
 //   readProp(P, handleIdx)            the handle's line, centre, thickness, working end
 //   guessHandle(P, recipe, handLen)   { idx, sure, why } for a prop with no Handle piece
 //   handleAt(P, point, handLen)       the handle around a clicked point (the one-click repair)
-//   seat(hand, P, handleIdx, recipe)  { M (4x4, column-major, moves the prop's world points), report }
-// MESHGRIP_BREAK names: seataxis seatflip seatdepth guessend alwayssure nosize guardclear
+//   seat(hand, P, handleIdx, recipe, opts)  { M (4x4, column-major, moves the prop's world points), report }
+//     opts: { faces (index triples, to fill long faces in), roll and slide (the automatic repairs), clicked }
+// MESHGRIP_BREAK names: seataxis seatflip seatdepth guessend alwayssure nosize guardclear shieldcurl pistolroll facefill
 (function propCoreSource(root) {
   "use strict";
   const BRK = (typeof process !== "undefined" && process.env && process.env.MESHGRIP_BREAK) || (root && root.MESHGRIP_BREAK) || "";
@@ -27,6 +28,13 @@
     for (const s of [[1, 0.2, 0.1], [0.1, 1, 0.2], [0.2, 0.1, 1]]) { v = s; for (let it = 0; it < 60; it++) v = nz([C[0] * v[0] + C[1] * v[1] + C[2] * v[2], C[3] * v[0] + C[4] * v[1] + C[5] * v[2], C[6] * v[0] + C[7] * v[1] + C[8] * v[2]]);
       const r = dot(v, [C[0] * v[0] + C[1] * v[1] + C[2] * v[2], C[3] * v[0] + C[4] * v[1] + C[5] * v[2], C[6] * v[0] + C[7] * v[1] + C[8] * v[2]]); if (!best || r > best.r) best = { v, r }; }
     return { d: best.v, c };
+  }
+  // the axis some points are thinnest along (a plate's normal): square to the longest axis and to the longest across it
+  function thinAxis(P) {
+    const a = axisOf(P, null), n = P.length / 3, [e1, e2] = across(a.d); let sxx = 0, sxy = 0, syy = 0;
+    for (let i = 0; i < n; i++) { const q = sub(pt(P, i), a.c), x = dot(q, e1), y = dot(q, e2); sxx += x * x; sxy += x * y; syy += y * y; }
+    const th = 0.5 * Math.atan2(2 * sxy, sxx - syy), wide = add(mul(e1, Math.cos(th)), mul(e2, Math.sin(th)));
+    return nz(cross(a.d, wide));
   }
   // two directions square to d
   function across(d) { const e1 = nz(cross(d, Math.abs(d[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])); return [e1, cross(d, e1)]; }
@@ -121,32 +129,100 @@
     let idx = handleIdx, from = handleIdx && handleIdx.length >= 8 ? "piece" : null;
     if (!from) { const g = guessHandle(P, recipe, F.L); idx = g.idx; from = "guess"; report.sure = g.sure; report.why = g.why; } else report.sure = true;
     report.from = opts.clicked ? "click" : from; if (opts.clicked) report.sure = true;
-    const pr = readProp(P, idx); report.thick = pr.thick; report.length = pr.length;
+    const pr = readProp(P, idx); report.thick = pr.thick; report.broad = broadness(P, idx, pr.d); report.length = pr.length;
     // size: a handle more than three times off the measured handles is sized to their median (break nosize)
     let s = 1; const ref = sr.thick / 1000;
     if (BRK !== "nosize" && (pr.thick > 3 * ref || pr.thick < ref / 3)) s = ref / pr.thick;
     report.scale = s;
     // turn: the handle's line onto the recipe's line in the palm (slant from across toward the fingers, tilt out of the
     // palm), working end toward the index side; a cup may face either way, so it keeps the nearer one
-    const sl = sr.slant * DEG, tl = sr.tilt * DEG;
+    let sl = sr.slant * DEG; const tl = sr.tilt * DEG;
+    // a pistol: of the slants measured hands hold a handle at (5th to 95th percentile), the one that lets the frame lie
+    // along the index finger (the frame's angle to the grip is the pistol's own)
+    if (sr.roll === "index" && sr.slantRange && hand.indexTip && BRK !== "pistolroll") {
+      const n = P.length / 3, hs = idx.map(i => dot(sub(pt(P, i), pr.c), pr.d)), top = Math.max(...hs), beyond = []; for (let i = 0; i < n; i++) if (dot(sub(pt(P, i), pr.c), pr.d) > top) beyond.push(i);
+      if (beyond.length >= 4) { let u = axisOf(P, beyond).d, lo = Infinity, hi = -Infinity; for (const i of beyond) { const t = dot(sub(pt(P, i), pr.c), u); if (t < lo) lo = t; if (t > hi) hi = t; } if (-lo > hi) u = mul(u, -1);
+        const aim = nz(sub(hand.indexTip, hand.index)), fu = dot(u, pr.d); let best = null;
+        // with the frame turned about the grip's line as close to the index as it goes, the angle left is the difference
+        // between the frame's angle to the grip and the index finger's angle to the grip
+        for (let a = sr.slantRange[0]; a <= sr.slantRange[1] + 1e-9; a += 1) { const r = a * DEG, Dv = nz(add(mul(add(mul(F.a, Math.cos(r)), mul(F.f, Math.sin(r))), Math.cos(tl)), mul(F.n, Math.sin(tl))));
+          const e = Math.abs(Math.acos(Math.max(-1, Math.min(1, fu))) - Math.acos(Math.max(-1, Math.min(1, dot(aim, Dv))))); if (!best || e < best.e) best = { e, a }; }
+        sl = best.a * DEG; report.slant = best.a; } }
     let D = add(mul(add(mul(F.a, Math.cos(sl)), mul(F.f, Math.sin(sl))), Math.cos(tl)), mul(F.n, Math.sin(tl)));
     if (sr.end === "either" && dot(pr.d, D) < 0) D = mul(D, -1);
     let R = turnOnto(pr.d, D); if (BRK === "seataxis") R = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    // a turn about the handle's own line, after the shortest turn: the recipe's rule (a pistol's frame along the index
+    // finger, a shield's back along the forearm), then the automatic repair's turn
+    const turnAbout = deg => { const Q = rot(D, deg * DEG); R = [0, 1, 2].map(i => [0, 1, 2].map(k => Q[i][0] * R[0][k] + Q[i][1] * R[1][k] + Q[i][2] * R[2][k])); };
+    const flat = v => sub(v, mul(D, dot(v, D))), angleAbout = (u, w) => Math.atan2(dot(cross(nz(flat(u)), nz(flat(w))), D), dot(nz(flat(u)), nz(flat(w)))) / DEG;
+    report.rule = null;
+    if (sr.roll && !(BRK === "shieldcurl" && sr.roll === "forearm") && !(BRK === "pistolroll" && sr.roll === "index")) {
+      const n = P.length / 3, hs = idx.map(i => dot(sub(pt(P, i), pr.c), pr.d)), top = Math.max(...hs);
+      if (sr.roll === "index") {
+        // the part beyond the handle's top (a pistol's frame and barrel) points where the index finger points
+        // (its line: the long axis of the points beyond the handle's top, pointing to the end farther from the handle,
+        // the muzzle)
+        const beyond = []; for (let i = 0; i < n; i++) if (dot(sub(pt(P, i), pr.c), pr.d) > top) beyond.push(i);
+        if (beyond.length >= 4) { let u = axisOf(P, beyond).d, far = -Infinity, near = Infinity;
+          for (const i of beyond) { const q = sub(pt(P, i), pr.c), t = dot(q, u), off = len(sub(q, mul(pr.d, dot(q, pr.d)))); if (t > 0 && off > far) far = off; if (t < 0 && off > -near) near = -off; }
+          let lo = Infinity, hi = -Infinity; for (const i of beyond) { const t = dot(sub(pt(P, i), pr.c), u); if (t < lo) lo = t; if (t > hi) hi = t; } if (-lo > hi) u = mul(u, -1);
+          // (where the index finger points: its knuckle to its resting tip when the hand gives it, else up the palm)
+          const aim = hand.indexTip ? sub(hand.indexTip, hand.index) : F.f, deg = angleAbout(ap(R, u), aim); turnAbout(deg); report.rule = { roll: "index", deg }; }
+      } else if (sr.roll === "forearm") {
+        // a shield: its plate's normal (the axis it is thinnest along), on the side of the handle the plate is on. A handle
+        // off the plate's middle (a strap shield): the plate behind the back of the hand, along the forearm. A handle at
+        // the middle (a buckler): the plate square to the forearm, in front of the fist (section 12)
+        // (read on the shield without its handle; its middle is the middle of its outline, not the mean of its points,
+        // which a finely cut handle would pull toward itself)
+        const inH = new Set(idx), rest = []; for (let i = 0; i < n; i++) if (!inH.has(i)) rest.push(pt(P, i));
+        const RP = rest.length >= 8 ? new Float32Array(rest.flat()) : P, ax = thinAxis(RP), [u1, u2] = across(ax), m = RP.length / 3;
+        let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity, z = 0;
+        for (let i = 0; i < m; i++) { const q = pt(RP, i), x = dot(q, u1), y = dot(q, u2); if (x < a0) a0 = x; if (x > a1) a1 = x; if (y < b0) b0 = y; if (y > b1) b1 = y; z += dot(q, ax) / m; }
+        const all = add(add(mul(u1, (a0 + a1) / 2), mul(u2, (b0 + b1) / 2)), mul(ax, z)), o = sub(all, pr.c), side = dot(o, ax) >= 0 ? ax : mul(ax, -1);
+        const radius = Math.min(a1 - a0, b1 - b0) / 2;
+        // (the forearm's line: from the wrist to the elbow when the hand gives it, else back along the palm)
+        const arm = hand.elbow ? nz(sub(hand.elbow, hand.wrist)) : mul(F.f, -1), back = mul(F.n, -1);
+        const centred = len(sub(o, mul(ax, dot(o, ax)))) < 0.25 * radius, want = centred ? mul(arm, -1) : sub(back, mul(arm, dot(back, arm)));
+        let deg = angleAbout(ap(R, side), want); turnAbout(deg);
+        // a strap shield's plate runs from the handle back along the forearm, not out past the fingers: if it went the
+        // other way, the handle is taken end for end
+        if (!centred && dot(ap(R, sub(o, mul(ax, dot(o, ax)))), arm) < 0) { D = mul(D, -1); R = turnOnto(pr.d, D); deg = angleAbout(ap(R, side), want); turnAbout(deg); }
+        report.rule = { roll: "forearm", centred, deg, radius };
+      }
+    }
+    if (opts.roll) turnAbout(opts.roll);
+    report.roll = opts.roll || 0;
     // place: the handle's centre on the recipe's place in the palm, then in along n until the palm's skin touches it
     let T0 = add(F.centre, mul(add(mul(F.a, sr.where[0]), mul(F.f, sr.where[1])), F.L));
     // the guard: anything wider than the handle on its working-end side (a sword's cross, a hammer's head) must sit out
     // past the index finger's side, not on the fingers; the hand slides down the handle until it does (break guardclear)
     { const r0 = 0.7 * pr.thick * s, at = p => add(ap(R, mul(sub(p, pr.c), s)), T0), dir = D; let tg = Infinity;
+      if (sr.guard === false) tg = Infinity; else
       for (let i = 0; i < P.length / 3; i++) { const q = sub(at(pt(P, i)), T0), t = dot(q, dir); if (t <= 0) continue; const side = len(sub(q, mul(dir, t))); if (side > r0 * 1.4 && t < tg) tg = t; }
       // (the index finger's side of its knuckle, and how far along the handle the slanted finger reaches as it wraps the
       // handle: its first two bones, about a quarter of a hand length past the handle's thickness)
-      const ti = dot(sub(hand.index, T0), dir) + 0.12 * F.L + Math.abs(Math.sin(sl)) * Math.cos(tl) * (pr.thick * s + 0.25 * F.L); report.slid = 0;
-      if (isFinite(tg) && ti > tg && BRK !== "guardclear") { T0 = add(T0, mul(dir, ti - tg)); report.slid = ti - tg; } }
+      // (a finger kept out of the wrap, the pistol's index, lies along the frame: only its knuckle must be clear)
+      const ti = sr.indexOut ? dot(sub(hand.index, T0), dir) : dot(sub(hand.index, T0), dir) + 0.12 * F.L + Math.abs(Math.sin(sl)) * Math.cos(tl) * (pr.thick * s + 0.25 * F.L); report.slid = 0;
+      if (isFinite(tg) && ti > tg && BRK !== "guardclear") { T0 = add(T0, mul(dir, ti - tg)); report.slid = ti - tg; }
+      // the automatic repair's slide: further toward the butt, by a set amount
+      if (opts.slide) { T0 = add(T0, mul(dir, opts.slide)); report.slid += opts.slide; }
+      // how far the handle reaches past the little finger's side (the room the repair may slide into), and its two ends
+      const hs = idx.map(i => dot(sub(at(pt(P, i)), T0), dir)), tp = dot(sub(hand.pinky, T0), dir) - 0.12 * F.L;
+      report.span = [Math.min(...hs), Math.max(...hs)]; report.room = tp - report.span[0]; report.pinkyAt = tp; }
     const placed = (depth) => { const t = add(T0, mul(F.n, depth)); return p => add(ap(R, mul(sub(p, pr.c), s)), t); };
     const cell = 0.01, S = hand.palmSkin, g = grid(S, cell), n = P.length / 3;
     // only the points near the hand can touch it
-    const near = []; { const f = placed(0); for (let i = 0; i < n; i++) if (len(sub(f(pt(P, i)), F.centre)) < 1.2 * F.L) near.push(i); }
-    const gapAt = depth => { const f = placed(depth); let m = Infinity; for (const i of near) { const q = f(pt(P, i)); if (dot(sub(q, F.centre), F.n) < -0.5 * F.L) continue; const dd = nearest(g, S, q, cell); if (dd < m) m = dd; } return m; };
+    // (a shield's plate lies behind the hand: only its handle is pushed to the palm)
+    // (with the prop's faces given, faces longer than 5 mm are filled in with points: a low-poly handle has its points
+    // only at its two ends, which can both lie past the palm; break facefill: the points alone)
+    const near = []; { const f = placed(0), from = sr.depthOn === "handle" ? idx : null, m = from ? from.length : n, inFrom = from ? new Set(from) : null;
+      for (let k = 0; k < m; k++) { const i = from ? from[k] : k, p = pt(P, i); if (len(sub(f(p), F.centre)) < 1.2 * F.L) near.push(p); }
+      const T = opts.faces; if (T && BRK !== "facefill") for (let k = 0; k + 2 < T.length; k += 3) {
+        const a = T[k], b = T[k + 1], c = T[k + 2]; if (inFrom && !(inFrom.has(a) && inFrom.has(b) && inFrom.has(c))) continue;
+        const A = pt(P, a), B = pt(P, b), Cc = pt(P, c), e = Math.max(len(sub(A, B)), len(sub(B, Cc)), len(sub(Cc, A))) * s; if (e <= 0.005) continue;
+        const mid = f(mul(add(add(A, B), Cc), 1 / 3)); if (len(sub(mid, F.centre)) > 1.2 * F.L + e) continue;
+        const q = Math.min(60, Math.ceil(e / 0.005)); for (let i = 0; i <= q; i++) for (let j = 0; j <= q - i; j++) { const u = i / q, v = j / q, w = 1 - u - v, p = [A[0] * w + B[0] * u + Cc[0] * v, A[1] * w + B[1] * u + Cc[1] * v, A[2] * w + B[2] * u + Cc[2] * v]; if (len(sub(f(p), F.centre)) < 1.2 * F.L) near.push(p); } } }
+    const gapAt = depth => { const f = placed(depth); let m = Infinity; for (const p of near) { const q = f(p); if (dot(sub(q, F.centre), F.n) < -0.5 * F.L) continue; const dd = nearest(g, S, q, cell); if (dd < m) m = dd; } return m; };
     const AIR = 0.0005; let depth = sr.where[2] * F.L + Math.max(pr.thick * s, 0.02);
     // step in toward the palm: by the gap less what is left to close (nothing moves closer than it is moved, so this
     // never passes the skin), then half a millimetre at a time
