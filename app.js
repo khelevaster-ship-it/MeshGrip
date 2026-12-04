@@ -1,6 +1,8 @@
 // MeshGrip: put a prop in a figure's hand and close the fingers on it. Stage 1: open a dressed figure (a .glb on the
 // game skeleton), check its skeleton, find both hands and their 30 finger bones, light them up, and refuse with the
-// repair when it cannot be gripped. Everything stays in the browser; the file is read, never changed.
+// repair when it cannot be gripped. Stage 2: open a prop, pick it up and click a hand to put it there, and export the
+// figure's own file with the prop added on the hand bone (nothing already in the file is rewritten).
+// Everything stays in the browser.
 (function () {
   "use strict";
   const $ = id => document.getElementById(id);
@@ -16,7 +18,7 @@
   scene.add(camera); scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f96, 0.8));
   const headLight = new THREE.DirectionalLight(0xffffff, 0.6);
   headLight.position.set(0.6, 0.8, 0.4); camera.add(headLight); camera.add(headLight.target); headLight.target.position.set(0, 0, -1);
-  const root = new THREE.Group(), marks = new THREE.Group(); scene.add(root); scene.add(marks);
+  const root = new THREE.Group(), marks = new THREE.Group(), props = new THREE.Group(); scene.add(root); scene.add(marks); scene.add(props);
   const grid = new THREE.GridHelper(3, 12, 0x8a919a, 0xb8bec6); grid.material.transparent = true; grid.material.opacity = 0.5; scene.add(grid);
   function cssToken(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#dde1e6"; }
   function applyTheme() { renderer.setClearColor(new THREE.Color(cssToken("--stage")), 1); kick(); }
@@ -28,6 +30,8 @@
     figure: null,          // { name, bytes, report, object }
     unit: 1, orbit: { target: new THREE.Vector3(0, 0.9, 0), az: 0, el: 0.1, dist: 3.2 }, home: null, zoomMax: 12,
     showHands: true, readMs: 0,
+    prop: null,            // { name, bytes, object, seat: null | { side, local: Matrix4 (the prop on the hand bone) } }
+    hold: null, hover: null, undo: [], redo: [],
   };
   window.__meshgrip = S; // for the checks
 
@@ -75,13 +79,14 @@
       S.figure.object = gltf.scene; root.add(gltf.scene);
       gltf.scene.traverse(o => { if (o.isMesh) { o.frustumCulled = false; if (o.material) o.material.side = THREE.DoubleSide; } });
     } catch (e) { /* the card still says what is wrong with the file */ }
-    frameFigure(); showReport(); drawHands();
+    frameFigure(); showReport(); drawHands(); if (S.prop) { besideFigure(true); showProp(); }
     $("empty").hidden = true; $("app").classList.remove("nomodel");
-    S.figure.done = true; hideLoading(); firstGuide(); kick(800);
+    S.figure.done = true; hideLoading(); firstGuide(); kick(800); remember();
     return report;
   }
   function clearFigure() {
     while (root.children.length) root.remove(root.children[0]);
+    if (S.prop) { S.prop.seat = null; besideFigure(); }
     while (marks.children.length) { const m = marks.children[0]; marks.remove(m); if (m.geometry) m.geometry.dispose(); }
     S.figure = null; if (pinNotes) pinNotes.set(null);
   }
@@ -139,6 +144,145 @@
   $("showHands").addEventListener("change", e => { S.showHands = e.target.checked; drawHands(); });
   $("showFigure").addEventListener("change", e => { root.visible = e.target.checked; kick(); });
 
+  /* ---------- the prop: opened, waiting beside the figure, carried, put in a hand ---------- */
+  const PROP_EXT = /\.(glb|gltf|obj|stl|ply|fbx)$/i;
+  function loadObject(name, bytes) {
+    const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), ext = (name.match(/\.([^.]+)$/) || [, ""])[1].toLowerCase();
+    if (ext === "glb" || ext === "gltf") return new Promise((res, rej) => new THREE.GLTFLoader().parse(buf, "", g => res(g.scene), rej));
+    const text = () => new TextDecoder().decode(bytes);
+    if (ext === "obj") return Promise.resolve(new THREE.OBJLoader().parse(text()));
+    if (ext === "fbx") return Promise.resolve(new THREE.FBXLoader().parse(buf, ""));
+    const geo = ext === "stl" ? new THREE.STLLoader().parse(buf) : new THREE.PLYLoader().parse(buf);
+    if (!geo.attributes.normal) geo.computeVertexNormals();
+    const g = new THREE.Group(); g.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.6 }))); return Promise.resolve(g);
+  }
+  async function openProp(file) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let object; try { object = await loadObject(file.name, bytes); } catch (e) { toast("That prop could not be opened: " + ((e && e.message) || "unknown format") + ".", 5000); return null; }
+    const g = new THREE.Group(); g.name = "prop"; g.add(object);
+    object.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.userData.prop = true; if (o.isSkinnedMesh) o.bindMode = "detached"; } });
+    while (props.children.length) props.remove(props.children[0]);
+    props.add(g); S.prop = { name: file.name, bytes, object: g, seat: null };
+    pushUndo(); besideFigure(true); showProp(); remember(); kick();
+    return S.prop;
+  }
+  // where a hand holds the prop for now (stage 2's plain seat): the centre of its Handle piece if it has one, else of the whole prop
+  function propHandle() {
+    let h = null; S.prop.object.traverse(o => { if (!h && o.isMesh && /handle|hilt|grip|haft/i.test(o.name || (o.parent && o.parent.name) || "")) h = o; });
+    S.prop.object.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(h || S.prop.object);
+    return { centre: b.getCenter(new THREE.Vector3()), named: !!h };
+  }
+  // the prop waits an arm's length beside the figure's right hand, standing as it came
+  function besideFigure(force) {
+    if (!S.prop || (S.prop.seat && !force)) return;
+    const g = S.prop.object; g.position.set(0, 0, 0); g.quaternion.identity(); g.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(root.children.length ? root : g), handle = propHandle().centre;
+    const at = new THREE.Vector3(box.isEmpty() ? -0.6 : box.min.x - 0.25 * S.unit, box.isEmpty() ? 1 : box.min.y + 0.45 * (box.max.y - box.min.y), 0);
+    g.position.copy(at.sub(handle)); g.updateMatrixWorld(true); S.prop.seat = null;
+  }
+  // the hands as places to click: each hand's palm (the centre of the skin that follows the hand bone) and its size
+  function handPlaces() {
+    const r = S.figure && S.figure.report; if (!r || !r.ok) return [];
+    const out = [];
+    for (const s of ["r", "l"]) {
+      const h = r.hands[s]; if (h.hand < 0) continue; const c = new THREE.Vector3(); let n = 0;
+      for (const m of r.meshes) { const lead = (m.lead || HandCore.leadBones(m)).lead; for (let v = 0; v < m.n; v++) if (lead[v] === h.hand) { c.x += m.P[v * 3]; c.y += m.P[v * 3 + 1]; c.z += m.P[v * 3 + 2]; n++; } }
+      if (!n) continue; c.divideScalar(n); out.push({ side: s, palm: c, reach: 1.4 * (h.width || 0.08), bone: r.skel.nodes[h.hand], world: new THREE.Matrix4().fromArray(r.skel.world[h.hand]) });
+    }
+    return out;
+  }
+  function handNear(point) { let best = null, bd = Infinity; for (const h of handPlaces()) { const d = h.palm.distanceTo(point); if (d < h.reach && d < bd) { bd = d; best = h; } } return best; }
+  // put the prop in a hand: its handle's centre on the palm, turned as it is (aligning comes in a later stage)
+  function seatIn(hand) {
+    const g = S.prop.object, handle = propHandle().centre; g.position.add(hand.palm.clone().sub(handle)); g.updateMatrixWorld(true);
+    S.prop.seat = { side: hand.side, local: hand.world.clone().invert().multiply(g.matrixWorld) };
+  }
+  function putDown(hand) {
+    const h = S.hold; S.hold = null; $("holding").hidden = true; setHover(null);
+    if (!h) return;
+    if (hand) { seatIn(hand); toast("In the " + (hand.side === "r" ? "right" : "left") + " hand. The fingers close on it in a later stage.", 3000); }
+    else S.prop.seat = null;
+    showProp(); remember(); kick();
+  }
+  function setHover(h) {
+    S.hover = h; const old = marks.getObjectByName("handHover"); if (old) { marks.remove(old); old.geometry.dispose(); }
+    if (h) { const m = new THREE.Mesh(new THREE.SphereGeometry(h.reach * 0.6, 24, 16), new THREE.MeshBasicMaterial({ color: 0x39c5cf, transparent: true, opacity: 0.22, depthTest: false })); m.position.copy(h.palm); m.name = "handHover"; m.renderOrder = 4; marks.add(m); }
+    kick();
+  }
+  function showProp() {
+    const p = S.prop, el = $("propStatus");
+    if (!p) { el.textContent = "No prop yet. Open one, or drop it on the view."; $("propBeside").disabled = true; updateExport(); return; }
+    const named = propHandle().named;
+    el.innerHTML = "<b>" + esc(p.name) + "</b>" + (p.seat ? "In the " + (p.seat.side === "r" ? "right" : "left") + " hand." : "Beside the figure. Click it to pick it up, then click a hand.") +
+      "<div class=\"repair\">" + (named ? "Held by its Handle piece." : "No Handle piece: held by its middle for now.") + "</div>";
+    $("propBeside").disabled = !p.seat; updateExport();
+  }
+  function updateExport() { $("export").disabled = !(S.figure && S.figure.report.ok && S.prop && S.prop.seat); $("export").title = $("export").disabled ? "Put a prop in a hand first" : "Export the figure with the prop on its hand (.glb)"; }
+
+  /* ---------- undo (Ctrl+Z, Ctrl+Y: MeshTailor's keys) ---------- */
+  function snap() { return S.prop ? { m: S.prop.object.matrix.clone(), seat: S.prop.seat ? { side: S.prop.seat.side, local: S.prop.seat.local.clone() } : null } : null; }
+  function restore(x) { if (!S.prop || !x) return; x.m.decompose(S.prop.object.position, S.prop.object.quaternion, S.prop.object.scale); S.prop.object.updateMatrixWorld(true); S.prop.seat = x.seat; showProp(); remember(); kick(); }
+  function pushUndo() { S.undo.push(snap()); if (S.undo.length > 50) S.undo.shift(); S.redo = []; updateUndo(); }
+  function undo() { if (!S.undo.length || S.hold) return; S.redo.push(snap()); restore(S.undo.pop()); updateUndo(); }
+  function redo() { if (!S.redo.length || S.hold) return; S.undo.push(snap()); restore(S.redo.pop()); updateUndo(); }
+  function updateUndo() { $("undo").disabled = !S.undo.length; $("redo").disabled = !S.redo.length; }
+  $("undo").addEventListener("click", undo); $("redo").addEventListener("click", redo);
+
+  /* ---------- export: the figure's own file, the prop added on the hand bone ---------- */
+  async function propGlb() {
+    const p = S.prop;
+    if (/\.glb$/i.test(p.name)) return GlbCore.parse(p.bytes);
+    const copy = p.object.children[0].clone(true), g = new THREE.Group(); g.add(copy);
+    const bytes = await new Promise((res, rej) => { try { new THREE.GLTFExporter().parse(g, r => res(new Uint8Array(r)), { binary: true }); } catch (e) { rej(e); } });
+    return GlbCore.parse(bytes);
+  }
+  async function exportBytes() {
+    const p = S.prop, r = S.figure.report, h = handPlaces().find(x => x.side === p.seat.side);
+    // the seat is kept against the hand bone; the prop's own file goes under it as it came (its inside places kept)
+    const inner = p.object.children[0]; inner.updateMatrix();
+    const local = p.seat.local.clone().multiply(/\.glb$/i.test(p.name) ? inner.matrix : new THREE.Matrix4());
+    return GlbCore.graft(r.g, await propGlb(), { parent: h.bone, matrix: local.toArray(), name: "grip_" + p.seat.side }).bytes;
+  }
+  function download(bytes, name) {
+    const url = URL.createObjectURL(new Blob([bytes], { type: "model/gltf-binary" })), a = document.createElement("a");
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  $("export").addEventListener("click", async () => {
+    if ($("export").disabled) return;
+    showLoading("Making the file…");
+    try { download(await exportBytes(), S.figure.name.replace(/\.glb$/i, "") + "_gripped.glb"); toast("Exported: the same file, with the prop hanging on the " + (S.prop.seat.side === "r" ? "right" : "left") + " hand bone.", 3500); }
+    catch (e) { toast("The file could not be made: " + ((e && e.message) || e), 6000); }
+    hideLoading();
+  });
+  $("propOpen").addEventListener("click", () => $("modelInput").click());
+  $("propBeside").addEventListener("click", () => { if (!S.prop || !S.prop.seat) return; pushUndo(); besideFigure(true); showProp(); remember(); kick(); });
+
+  /* ---------- kept in this browser: the figure, the prop and where it is ---------- */
+  function idb() { return new Promise((res, rej) => { const q = indexedDB.open("meshgrip", 1); q.onupgradeneeded = () => q.result.createObjectStore("work"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
+  let rememberTimer = 0;
+  function remember() {
+    if (S.noRemember) return; clearTimeout(rememberTimer);
+    rememberTimer = setTimeout(async () => {
+      try {
+        const db = await idb(), t = db.transaction("work", "readwrite");
+        t.objectStore("work").put({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, prop: S.prop ? { name: S.prop.name, bytes: S.prop.bytes, m: S.prop.object.matrix.toArray(), seat: S.prop.seat ? { side: S.prop.seat.side, local: S.prop.seat.local.toArray() } : null } : null, at: Date.now() }, "last");
+        await new Promise(r => { t.oncomplete = r; t.onerror = r; }); S.savedAt = Date.now();
+      } catch (e) { /* a private window: nothing is kept, and nothing breaks */ }
+    }, 400);
+  }
+  async function recall() { try { const db = await idb(); return await new Promise(res => { const q = db.transaction("work").objectStore("work").get("last"); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } }
+  async function resume() {
+    const w = await recall(); if (!w || !w.figure) { toast("Nothing was kept in this browser.", 2500); return; }
+    await openFigure(new File([w.figure.bytes], w.figure.name));
+    if (w.prop) {
+      await openProp(new File([w.prop.bytes], w.prop.name)); S.undo = []; updateUndo();
+      new THREE.Matrix4().fromArray(w.prop.m).decompose(S.prop.object.position, S.prop.object.quaternion, S.prop.object.scale); S.prop.object.updateMatrixWorld(true);
+      S.prop.seat = w.prop.seat ? { side: w.prop.seat.side, local: new THREE.Matrix4().fromArray(w.prop.seat.local) } : null; showProp(); kick();
+    }
+  }
+  $("resume").addEventListener("click", resume);
+  recall().then(w => { if (w && w.figure) $("resume").hidden = false; });
+
   /* ---------- pointer: MeshTailor's view moves; a plain click drops a pin note while Pin a note is on ---------- */
   const pointers = new Map(); let drag = null, spaceDown = false, pinNotes = null;
   canvas.addEventListener("contextmenu", e => e.preventDefault());
@@ -151,11 +295,16 @@
     if (e.button === 1 || (e.button === 2 && e.shiftKey)) { drag = { kind: "pan" }; e.preventDefault(); return; }
     if (e.button === 2 || (e.button === 0 && spaceDown)) { drag = { kind: "rotate" }; return; }
     if (e.button !== 0) return;
+    // a click while carrying the prop puts it down: in the hand under the cursor, or where it is
+    if (S.hold) { putDown(S.hover); drag = { kind: "none" }; return; }
     if (pinNotes && !S.noPinNotes && pinNotes.active()) { drag = e.pointerType === "touch" ? { kind: "pintap", x: e.clientX, y: e.clientY } : pinNotes.tryDrop(e.clientX, e.clientY) && { kind: "none" }; return; }
-    // (stage 2: a left click picks up a prop and puts it in a hand; until then a left drag turns the view)
+    // a click on the prop picks it up (it then follows the cursor until the next click); elsewhere a left drag turns the view
+    const ph = propHit(e.clientX, e.clientY);
+    if (ph) { pickUp(ph, e); drag = { kind: "none" }; return; }
     drag = { kind: "rotate" };
   });
   canvas.addEventListener("pointermove", e => {
+    if (S.hold) carry(e.clientX, e.clientY);
     const prev = pointers.get(e.pointerId); if (!prev || !drag) return;
     const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
     if (drag.kind === "two") {
@@ -169,6 +318,22 @@
     if (drag.kind === "rotate") rotateBy(dx, dy); else if (drag.kind === "pan") panBy(dx, dy);
     else if (drag.kind === "pintap" && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) drag = { kind: "rotate" };
   });
+  function rayAt(cx, cy) { const r = canvas.getBoundingClientRect(); const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera); return rc; }
+  function propHit(cx, cy) { if (!S.prop) return null; const h = rayAt(cx, cy).intersectObject(S.prop.object, true).find(x => x.object.isMesh); return h || null; }
+  function pickUp(hit, e) {
+    pushUndo(); const g = S.prop.object, rc = rayAt(e.clientX, e.clientY);
+    S.hold = { dist: hit.distance, offset: g.position.clone().sub(hit.point) }; S.prop.seat = null;
+    $("holding").textContent = "Holding " + S.prop.name + ": click a hand to put it there, or anywhere to let go"; $("holding").hidden = false; void rc;
+    showProp();
+  }
+  function carry(cx, cy) {
+    const rc = rayAt(cx, cy), at = rc.ray.origin.clone().addScaledVector(rc.ray.direction, S.hold.dist);
+    S.prop.object.position.copy(at.add(S.hold.offset)); S.prop.object.updateMatrixWorld(true);
+    // the hand under the cursor lights up: the figure's skin under it, near a palm
+    let h = null; if (S.figure && S.figure.object) { const f = rc.intersectObject(S.figure.object, true).find(x => x.object.isMesh); if (f) h = handNear(f.point); }
+    if (!h) { const p = rc.ray.origin.clone().addScaledVector(rc.ray.direction, S.hold.dist); h = handNear(p); }
+    if ((h && h.side) !== (S.hover && S.hover.side)) setHover(h); kick();
+  }
   function endPointer(e) {
     pointers.delete(e.pointerId);
     if (drag && drag.kind === "pintap" && pinNotes) pinNotes.tryDrop(drag.x, drag.y);
@@ -183,9 +348,11 @@
   document.addEventListener("keydown", e => {
     const t = e.target;
     if (t && (t.tagName === "INPUT" && t.type !== "checkbox" && t.type !== "range" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) return;
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
-    if (k === "Escape") { closeMenu(); $("guide").hidden = true; return; }
+    if ((e.ctrlKey || e.metaKey) && (k === "z" || k === "Z")) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+    if ((e.ctrlKey || e.metaKey) && (k === "y" || k === "Y")) { e.preventDefault(); redo(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (k === "Escape") { if (S.hold) { putDown(null); return; } closeMenu(); $("guide").hidden = true; return; }
     if (k === " ") { spaceDown = true; if (t === canvas || t === document.body) e.preventDefault(); return; }
     if (MOVE_KEYS[e.code]) { held.add(MOVE_KEYS[e.code]); startMoving(); e.preventDefault(); return; }
     if (k === "r" || k === "R") { setView("reset"); return; }
@@ -217,10 +384,18 @@
   function showLoading(msg) { $("loading").textContent = msg; $("loading").hidden = false; }
   function hideLoading() { $("loading").hidden = true; }
   function firstGuide() { let seen = false; try { seen = !!localStorage.getItem("meshgrip:guide"); } catch (e) {} if (!seen && S.figure) $("guide").hidden = false; }
-  function openFiles(files) {
-    const glb = files.find(f => /\.glb$/i.test(f.name));
-    if (!glb) { toast("MeshGrip opens a .glb: the dressed.glb you export from MeshTailor.", 4000); return Promise.resolve(null); }
-    return openFigure(glb).catch(e => { hideLoading(); toast((e && e.message) || "That file could not be opened.", 5000); });
+  // a .glb with bones (or a skeleton's bone names) is a figure; anything else is a prop (the first file is always the figure)
+  async function isFigure(f) {
+    if (!/\.glb$/i.test(f.name)) return false;
+    try { const g = GlbCore.parse(new Uint8Array(await f.arrayBuffer())); return !!(g.json.skins && g.json.skins.length) || (g.json.nodes || []).some(n => /^(hand_[lr]|pelvis|spine_01|mixamorig)/i.test(n.name || "")) || !S.figure; } catch (e) { return !S.figure; }
+  }
+  async function openFiles(files) {
+    let done = null;
+    for (const f of files) {
+      if (!PROP_EXT.test(f.name)) { toast("MeshGrip opens a figure (.glb from MeshTailor) and props (.glb, .gltf, .obj, .stl, .ply, .fbx).", 4000); continue; }
+      try { done = (await isFigure(f)) ? await openFigure(f) : await openProp(f); } catch (e) { hideLoading(); toast((e && e.message) || "That file could not be opened.", 5000); }
+    }
+    return done;
   }
   $("openModel").addEventListener("click", () => $("modelInput").click());
   $("emptyOpen").addEventListener("click", () => $("modelInput").click());
@@ -243,16 +418,20 @@
     showLoading("Loading the test model (Tobb, about 10 MB)…");
     try {
       if (!(window.MeshGripTestModel && window.MeshGripTestModel["tobb_dressed.glb"])) await testScript("test_model/tobb_dressed.js");
-      const b = atob(window.MeshGripTestModel["tobb_dressed.glb"]), u8 = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u8[i] = b.charCodeAt(i);
-      return await openFigure(new File([u8], "tobb_dressed.glb"));
+      if (!(window.MeshGripTestModel && window.MeshGripTestModel["test_sword.glb"])) await testScript("test_model/test_sword.js");
+      const bytesOf = n => { const b = atob(window.MeshGripTestModel[n]), u8 = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u8[i] = b.charCodeAt(i); return u8; };
+      const r = await openFigure(new File([bytesOf("tobb_dressed.glb")], "tobb_dressed.glb"));
+      await openProp(new File([bytesOf("test_sword.glb")], "test_sword.glb")); S.undo = []; updateUndo();
+      return r;
     } catch (e) { hideLoading(); toast((e && e.message) || "The test model could not be loaded.", 6000); return null; }
   }
   $("emptyTest").addEventListener("click", loadTestModel);
   $("loadTestModel").addEventListener("click", () => { closeMenu(); loadTestModel(); });
 
   /* ---------- the legend: every key and mouse move ---------- */
-  const LEGEND = [["View", [["Right drag", "turn"], ["Middle drag", "slide"], ["Wheel", "zoom"], ["W A S D / arrows", "slide / turn"], ["R", "reset"]]]];
-  const TOUCH_LEGEND = [["Touch", [["One finger", "turn"], ["Two fingers", "slide"], ["Pinch", "zoom"]]]];
+  const LEGEND = [["View", [["Right drag", "turn"], ["Middle drag", "slide"], ["Wheel", "zoom"], ["W A S D / arrows", "slide / turn"], ["R", "reset"]]],
+    ["Prop", [["Click", "pick up / put down"], ["Click a hand", "put it in the hand"], ["Esc", "let go"]]], ["Undo", [["Ctrl Z / Ctrl Y", "undo / redo"]]]];
+  const TOUCH_LEGEND = [["Touch", [["Tap the prop", "pick up"], ["Tap a hand", "put it there"], ["One finger", "turn"], ["Two fingers", "slide"], ["Pinch", "zoom"]]]];
   function setHelp() {
     const touch = matchMedia("(pointer: coarse)").matches, el = $("help");
     el.innerHTML = '<button class="lg-head" id="helpHead" aria-expanded="true">Keys and mouse ▾</button><div class="lg-body">' +
@@ -285,5 +464,7 @@
 
   /* ---------- start ---------- */
   resize(); placeCamera(); applyTheme(); requestAnimationFrame(frame);
-  window.__meshgripApi = { openFigure, loadTestModel, pinNotes: () => pinNotes, camera, legend: LEGEND, rotateBy, orbit: () => S.orbit };
+  showProp(); updateUndo();
+  window.__meshgripApi = { openFigure, openProp, loadTestModel, pinNotes: () => pinNotes, camera, legend: LEGEND, rotateBy, orbit: () => S.orbit, handPlaces, exportBytes, undo, redo, resume, recall,
+    screenOf: v => { const p = v.clone().project(camera), r = canvas.getBoundingClientRect(); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; } };
 })();

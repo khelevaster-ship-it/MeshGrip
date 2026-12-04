@@ -8,6 +8,8 @@ const BREAKS = {
   handlight: "the hands are not lit", refusal: "a refusal is shown as a pass", mittencard: "the card ignores a mitten",
   testmodel: "Load the test model points at a missing file", pinsteal: "pin notes take every button, so right drag no longer turns",
   viewkeys: "R no longer resets the view", phonewide: "the panel too wide for a phone",
+  pickup: "a click on the prop does not pick it up", handclick: "a click on a hand does not put the prop in it", undoseat: "putting the prop in a hand cannot be undone",
+  remember: "nothing is kept in the browser", exportside: "the export puts the prop on the other hand",
 };
 module.exports = { BREAKS };
 if (require.main !== module) return;
@@ -20,6 +22,11 @@ const EDITS = {
   pinsteal: ["app.js", "    if (e.pointerType === \"touch\" && pointers.size === 2) { drag = { kind: \"two\" }; return; }\n", "    if (pinNotes && pinNotes.active()) { pinNotes.tryDrop(e.clientX, e.clientY); drag = { kind: \"none\" }; return; }\n    if (e.pointerType === \"touch\" && pointers.size === 2) { drag = { kind: \"two\" }; return; }\n"],
   viewkeys: ["app.js", "if (k === \"r\" || k === \"R\") { setView(\"reset\"); return; }", ""],
   phonewide: ["index.html", "/* what this tool adds to the shared look */", "#panel { min-width: 640px; }"],
+  pickup: ["app.js", "const ph = propHit(e.clientX, e.clientY);", "const ph = null;"],
+  handclick: ["app.js", "if (S.hold) { putDown(S.hover);", "if (S.hold) { putDown(null);"],
+  undoseat: ["app.js", "pushUndo(); const g = S.prop.object, rc", "const g = S.prop.object, rc"],
+  remember: ["app.js", "if (S.noRemember) return;", "return;"],
+  exportside: ["app.js", "h = handPlaces().find(x => x.side === p.seat.side)", "h = handPlaces().find(x => x.side !== p.seat.side)"],
 };
 // the page in a temporary folder, with the break's edit made there (the real files are never touched)
 function copyPage() {
@@ -47,6 +54,33 @@ function copyPage() {
     const lit = await page.evaluate(() => window.__meshgrip.handPoints || 0);
     check("the hands light up: each finger's skin drawn in its colour", lit > 1000, lit + " points");
     await page.screenshot({ path: path.join(tmp, "view.png") });
+    // the prop: beside the figure, picked up, put in the right hand, exported on the hand bone
+    check("the test sword waits beside the figure", await page.evaluate(() => !!(window.__meshgrip.prop && !window.__meshgrip.prop.seat)));
+    const at = async v => page.evaluate(w => { const a = window.__meshgripApi; return a.screenOf(new THREE.Vector3(...w)); }, v);
+    const handleAt = await page.evaluate(() => { const S = window.__meshgrip, b = new THREE.Box3(); S.prop.object.traverse(o => { if (o.isMesh && o.name === "Handle") b.expandByObject(o); }); return b.getCenter(new THREE.Vector3()).toArray(); });
+    const palmR = await page.evaluate(() => window.__meshgripApi.handPlaces().find(h => h.side === "r").palm.toArray());
+    const hs = await at(handleAt); await page.mouse.click(hs.x, hs.y);
+    check("a click on the prop picks it up (it follows the cursor)", await page.isVisible("#holding"), await page.textContent("#holding"));
+    const ps = await at(palmR); await page.mouse.move(ps.x, ps.y, { steps: 8 });
+    check("carried over the right hand, the hand lights up", await page.evaluate(() => (window.__meshgrip.hover || {}).side === "r"));
+    await page.mouse.click(ps.x, ps.y);
+    const seat = await page.evaluate(() => window.__meshgrip.prop.seat && window.__meshgrip.prop.seat.side);
+    check("a click on the hand puts the prop in the right hand, and Export turns on", seat === "r" && !(await page.isDisabled("#export")), "seat " + seat);
+    const b64 = await page.evaluate(async () => { const u8 = await window.__meshgripApi.exportBytes(); let s = ""; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); });
+    const G = require("../glb_core.js"), ex = G.parse(new Uint8Array(Buffer.from(b64, "base64"))), ej = ex.json, grip = ej.nodes.findIndex(n => n.name === "grip_r"), par = ej.nodes.findIndex(n => (n.children || []).includes(grip));
+    check("Export: the prop hangs on hand_r in the file, unskinned", grip >= 0 && ej.nodes[par] && ej.nodes[par].name === "hand_r" && ej.nodes[grip].children.every(i => ej.nodes[i].skin === undefined), "parent " + (ej.nodes[par] || {}).name);
+    { const W = G.nodeWorlds(ej).world[grip], pw = await page.evaluate(() => { const S = window.__meshgrip; S.prop.object.children[0].updateMatrixWorld(true); return S.prop.object.children[0].matrixWorld.toArray(); });
+      let d = 0; for (let k = 12; k < 15; k++) d = Math.max(d, Math.abs(W[k] - pw[k])); check("Export: the prop is in the file where it is on screen (within 0.1 mm)", d < 1e-4, (d * 1000).toFixed(4) + " mm"); }
+    fs.writeFileSync(path.join(tmp, "gripped.glb"), Buffer.from(b64, "base64"));
+    await page.focus("#view"); await page.keyboard.press("Control+z");
+    const afterUndo = await page.evaluate(() => window.__meshgrip.prop.seat);
+    await page.keyboard.press("Control+y");
+    const afterRedo = await page.evaluate(() => window.__meshgrip.prop.seat && window.__meshgrip.prop.seat.side);
+    check("Ctrl+Z takes the prop back out of the hand, Ctrl+Y puts it back", afterUndo === null && afterRedo === "r", "undo " + JSON.stringify(afterUndo) + ", redo " + afterRedo);
+    await page.waitForTimeout(900); await page.reload(); await page.waitForTimeout(500);
+    const canResume = await page.isVisible("#resume");
+    if (canResume) { await page.click("#resume"); await page.waitForFunction(() => window.__meshgrip.prop && window.__meshgrip.figure && window.__meshgrip.figure.done, null, { timeout: 60000 }); }
+    check("kept in this browser: after a reload, Continue brings back the figure and the prop in its hand", canResume && await page.evaluate(() => !!(window.__meshgrip.prop && window.__meshgrip.prop.seat && window.__meshgrip.prop.seat.side === "r")));
     // view controls (MeshTailor's), with Pin a note on as well
     const az0 = await page.evaluate(() => window.__meshgrip.orbit.az), box = await page.$eval("#view", e => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
     const rightDrag = async () => { await page.mouse.move(box.x, box.y); await page.mouse.down({ button: "right" }); await page.mouse.move(box.x + 120, box.y, { steps: 6 }); await page.mouse.up({ button: "right" }); };
@@ -73,6 +107,9 @@ function copyPage() {
     await page.setInputFiles("#modelInput", files.mitten); await page.waitForFunction(() => window.__meshgrip.figure && window.__meshgrip.figure.done && window.__meshgrip.figure.name === "mitten.glb");
     const mr = await page.$eval("#hand-r", e => ({ cls: e.className, t: e.textContent })), ml = await page.$eval("#hand-l", e => e.className);
     check("welded fingers: the right hand is marked a mitten with the repair, the left hand is fine", /mitten/.test(mr.cls) && /Repair: in MeshTailor/.test(mr.t) && !/mitten/.test(ml), mr.t.slice(0, 90));
+    await page.setInputFiles("#modelInput", path.join(tmp, "gripped.glb")); await page.waitForFunction(() => window.__meshgrip.figure && window.__meshgrip.figure.done && window.__meshgrip.figure.name === "gripped.glb");
+    const vg = await page.textContent("#verdict"), gotProp = await page.evaluate(() => { let f = false; window.__meshgrip.figure.object.traverse(o => { if (o.name === "grip_r" && o.parent && o.parent.name === "hand_r") f = true; }); return f; });
+    check("the exported file opens again: the game skeleton, with the prop on the hand bone", /The game skeleton/.test(vg) && gotProp, vg.slice(0, 50));
     check("no script errors", !errors.length, errors.join(" | "));
     if (!B) fs.copyFileSync(path.join(tmp, "view.png"), path.join(DIR, "docs", "img", "stage1_hands.png"));
     // the phone

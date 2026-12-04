@@ -26,6 +26,8 @@
 .fingerkey { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 12px; color: var(--muted); }
 .fingerkey span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; background: var(--c); vertical-align: -1px; }
 .soon { font-size: 12px; color: var(--muted); margin-top: 6px; }
+#holding { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: var(--accent); color: var(--accent-fg); padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 500; z-index: 4; pointer-events: none; box-shadow: var(--shadow); white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
+#propStatus b { display: block; font-weight: 600; color: var(--fg); }
 </style>
 <script src="coi-serviceworker.js"></script>
 </head>
@@ -41,6 +43,8 @@
     </div>
     <div class="barright">
       <button id="theme" class="icon" title="Light or dark look" aria-label="Look: follows your system"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18"/></svg></button>
+      <button id="undo" class="icon" disabled title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+      <button id="redo" class="icon" disabled title="Redo (Ctrl+Y)" aria-label="Redo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
       <div class="menuwrap">
         <button id="fileMenuBtn" class="ghost" aria-haspopup="true" aria-expanded="false">File<svg viewBox="0 0 24 24" aria-hidden="true" class="caret"><path d="M6 9l6 6 6-6"/></svg></button>
         <div id="fileMenu" class="menu" role="menu" hidden>
@@ -49,13 +53,14 @@
           <button id="showGuide" role="menuitem">How it works</button>
         </div>
       </div>
-      <button id="export" class="primary" disabled title="Export comes in the next stage">Export</button>
+      <button id="export" class="primary" disabled title="Put a prop in a hand first">Export</button>
     </div>
-    <input id="modelInput" type="file" accept=".glb" hidden>
+    <input id="modelInput" type="file" multiple accept=".glb,.gltf,.obj,.stl,.ply,.fbx" hidden>
   </header>
   <div id="stage">
     <canvas id="view" tabindex="0" aria-label="The figure. Right drag to turn, wheel to zoom."></canvas>
     <div id="help"></div>
+    <div id="holding" hidden></div>
     <div id="toast" role="status" aria-live="polite" hidden></div>
     <div id="loading" hidden>Loading…</div>
     <div id="empty">
@@ -64,7 +69,8 @@
         <h1>Drop a dressed figure here</h1>
         <p>A <b>dressed.glb</b> from <a href="https://khelevaster-ship-it.github.io/MeshTailor/" target="_blank" rel="noopener">MeshTailor</a>, or any .glb on the same game skeleton.</p>
         <button id="emptyOpen" class="primary">Choose a file</button>
-        <button id="emptyTest" title="Tobb, a Meshy model from our game, dressed in MeshTailor">Load the test model</button>
+        <button id="emptyTest" title="Tobb, a Meshy model from our game, dressed in MeshTailor, and a plain test sword">Load the test model</button>
+        <button id="resume" hidden>Continue where you left off</button>
         <p class="sub">Your models stay on your computer. Nothing is uploaded.</p>
       </div>
     </div>
@@ -75,7 +81,8 @@
       <ol>
         <li><b>Open a dressed figure</b>: the dressed.glb you export from MeshTailor. MeshGrip checks it has the game skeleton and finds both hands and their 30 finger bones.</li>
         <li><b>The hands light up</b>, each finger in its own colour, so you can see the fingers are separate. If a hand's fingers are joined (a mitten), the card says so and how to fix it in MeshTailor.</li>
-        <li>Coming next: drop a prop, click a hand, and the fingers close on it. Your file is never re-skinned or changed.</li>
+        <li><b>Open a prop</b> (or drop it on the view). It waits beside the figure. <b>Click it</b> to pick it up, then <b>click a hand</b>: it goes into that hand. Click anywhere else to let go.</li>
+        <li><b>Export</b> gives your figure's own file back with the prop added, hanging on the hand bone. Nothing already in the file is changed. The fingers closing on the prop come in a later stage.</li>
       </ol>
       <button id="guideOk" class="primary">Got it</button>
     </div>
@@ -90,8 +97,9 @@
     </section>
     <section class="card" id="gripCard">
       <h2>Grip</h2>
-      <div class="sub">Drop a prop and click a hand: the prop is seated and the fingers close until they touch it.</div>
-      <div class="soon">Coming in the next stages. This page now only reads the figure and finds its hands.</div>
+      <div id="propStatus" class="sub">No prop yet. Open one, or drop it on the view.</div>
+      <div class="row" style="margin-top:6px"><button id="propOpen">Open a prop</button><button id="propBeside" disabled title="Take it out of the hand and stand it beside the figure (Ctrl+Z undoes)">Put it beside the figure</button></div>
+      <div class="soon">Turning the prop the right way and closing the fingers on it come in later stages.</div>
     </section>
     <details class="card" id="pinNotes" open></details>
     <details class="card" id="displayOpts">
@@ -103,6 +111,14 @@
 </div>
 <script src="vendor/three.min.js"></script>
 <script src="vendor/GLTFLoader.js"></script>
+<script src="vendor/OBJLoader.js"></script>
+<script src="vendor/fflate.min.js"></script>
+<script src="vendor/NURBSUtils.js"></script>
+<script src="vendor/NURBSCurve.js"></script>
+<script src="vendor/FBXLoader.js"></script>
+<script src="vendor/STLLoader.js"></script>
+<script src="vendor/PLYLoader.js"></script>
+<script src="vendor/GLTFExporter.js"></script>
 <script src="glb_core.js"></script>
 <script src="hand_core.js"></script>
 <script src="skeleton_names.js"></script>

@@ -113,7 +113,66 @@
     return out;
   }
 
-  const api = { parse, skinnedMeshes, nodeWorlds, nodeLocal, mul, invert, identity, GlbError };
+
+  // ---------- writing: the body copied through, the prop added ----------
+  // A .glb from a description and its data (the binary chunk padded to 4 bytes).
+  function build(json, bin) {
+    const enc = new TextEncoder(), js = enc.encode(JSON.stringify(json)), jp = (4 - (js.length % 4)) % 4, bp = (4 - (bin.length % 4)) % 4;
+    const total = 12 + 8 + js.length + jp + 8 + bin.length + bp, out = new Uint8Array(total), dv = new DataView(out.buffer);
+    dv.setUint32(0, 0x46546c67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true);
+    dv.setUint32(12, js.length + jp, true); dv.setUint32(16, 0x4e4f534a, true); out.set(js, 20); out.fill(0x20, 20 + js.length, 20 + js.length + jp);
+    const o = 20 + js.length + jp; dv.setUint32(o, bin.length + bp, true); dv.setUint32(o + 4, 0x004e4942, true); out.set(bin, o + 8);
+    return out;
+  }
+
+  // graft(body, prop, { parent, matrix, name }): the body file with the prop added under one of its nodes (the hand
+  // bone), as a plain mesh: not skinned, not merged into the body, its own materials and pictures.
+  // Nothing already in the body is rewritten: its accessors, buffer views, pictures, skins, joints and their matrices
+  // keep their indices and bytes; the prop's data is appended after them. The only edits to the body's description are
+  // the parent node's children list (one new child) and the buffer's length.
+  //   body, prop: parsed (parse()); parent: node index; matrix: the prop's place relative to that node (column-major 16)
+  // Returns the new .glb bytes and where things went.
+  function graft(body, prop, opt) {
+    const BR = BRK, json = JSON.parse(JSON.stringify(body.json)), pj = prop.json;
+    const base = body.bin ? body.bin.length + ((4 - (body.bin.length % 4)) % 4) : 0;
+    const pbin = prop.bin || new Uint8Array(0), bin = new Uint8Array(base + pbin.length);
+    if (body.bin) bin.set(body.bin); bin.set(pbin, base);
+    if (BR === "glbtouch" && json.accessors[0]) json.accessors[0].count = Math.max(1, json.accessors[0].count - 1);   // (the break: an old accessor rewritten)
+    if (BR === "ibmmove" && json.skins && json.skins[0]) { const v = json.bufferViews[json.accessors[json.skins[0].inverseBindMatrices].bufferView]; for (let i = 0; i < 4; i++) bin[(v.byteOffset || 0) + 48 + i] ^= 0x01; }
+    if (BR === "reorder") { const a = json.accessors[json.meshes[0].primitives[0].indices]; if (a) { const v = json.bufferViews[a.bufferView], o = (v.byteOffset || 0) + (a.byteOffset || 0), w = a.componentType === 5125 ? 4 : 2; for (let i = 0; i < w; i++) { const t = bin[o + i]; bin[o + i] = bin[o + w + i]; bin[o + w + i] = t; } } }
+    const off = k => (json[k] = json[k] || []).length;
+    const map = { bufferViews: off("bufferViews"), accessors: off("accessors"), images: off("images"), samplers: off("samplers"), textures: off("textures"), materials: off("materials"), meshes: off("meshes"), nodes: off("nodes") };
+    for (const v of pj.bufferViews || []) json.bufferViews.push(Object.assign({}, v, { buffer: 0, byteOffset: (v.byteOffset || 0) + base }));
+    for (const a of pj.accessors || []) { const c = Object.assign({}, a); if (c.bufferView !== undefined) c.bufferView += map.bufferViews; if (c.sparse) delete c.sparse; json.accessors.push(c); }
+    for (const im of pj.images || []) { const c = Object.assign({}, im); if (c.bufferView !== undefined) c.bufferView += map.bufferViews; json.images.push(c); }
+    for (const s of pj.samplers || []) json.samplers.push(Object.assign({}, s));
+    for (const t of pj.textures || []) { const c = Object.assign({}, t); if (c.source !== undefined) c.source += map.images; if (c.sampler !== undefined) c.sampler += map.samplers; json.textures.push(c); }
+    const retex = o => { if (!o || typeof o !== "object") return; for (const k in o) { if (/Texture$/.test(k) && o[k] && o[k].index !== undefined) o[k].index += map.textures; else retex(o[k]); } };
+    for (const m of pj.materials || []) { const c = JSON.parse(JSON.stringify(m)); retex(c); json.materials.push(c); }
+    for (const m of pj.meshes || []) {
+      const c = JSON.parse(JSON.stringify(m));
+      for (const p of c.primitives) {
+        for (const k in p.attributes) p.attributes[k] += map.accessors;
+        if (p.indices !== undefined) p.indices += map.accessors; if (p.material !== undefined) p.material += map.materials;
+        if (p.targets) delete p.targets; if (BR !== "propskin") { delete p.attributes.JOINTS_0; delete p.attributes.WEIGHTS_0; delete p.attributes.JOINTS_1; delete p.attributes.WEIGHTS_1; }
+      }
+      json.meshes.push(c);
+    }
+    for (const n of pj.nodes || []) { const c = Object.assign({}, n); if (BR !== "propskin") delete c.skin; delete c.camera; if (c.mesh !== undefined) c.mesh += map.meshes; if (c.children) c.children = c.children.map(i => i + map.nodes); json.nodes.push(c); }
+    const roots = (pj.scenes && pj.scenes[pj.scene || 0] ? pj.scenes[pj.scene || 0].nodes : (pj.nodes || []).map((_, i) => i)).map(i => i + map.nodes);
+    // the prop's own node, on the hand: its place is the seat
+    json.nodes.push({ name: opt.name || "grip_prop", matrix: Array.from(opt.matrix), children: roots });
+    const gripNode = json.nodes.length - 1;
+    if (BR === "propmerge") { const bodyMesh = json.nodes.find(n => n.mesh !== undefined && n.skin !== undefined); const pm = json.meshes[json.nodes[roots[0]].mesh]; if (bodyMesh && pm) json.meshes[bodyMesh.mesh].primitives.push(...pm.primitives); }
+    if (BR === "proproot") { const sc = json.scenes[json.scene || 0]; sc.nodes = sc.nodes.concat([gripNode]); }
+    else { const p = json.nodes[opt.parent]; p.children = (p.children || []).concat([gripNode]); }
+    for (const k of ["extensionsUsed"]) if (pj[k]) json[k] = Array.from(new Set((json[k] || []).concat(pj[k])));
+    for (const k of Object.keys(map)) if (!json[k].length) delete json[k];
+    json.buffers = [{ byteLength: bin.length }];
+    return { bytes: build(json, bin), gripNode, map };
+  }
+
+  const api = { parse, skinnedMeshes, nodeWorlds, nodeLocal, mul, invert, identity, GlbError, build, graft };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (root) root.GlbCore = api;
 })(typeof window !== "undefined" ? window : typeof globalThis !== "undefined" ? globalThis : this);
