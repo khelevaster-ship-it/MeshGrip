@@ -67,3 +67,9 @@ Also found:
     middle of the palm, and the skin tears where the joint is rather than where it creases (finding 9). MeshGrip never
     moves a rest or bind matrix; the fix is the body's (MeshTailor's skeleton fit). The owner's fist sketches become the
     check once it is fixed: fingertips in the middle of the palm, the thumb across the middle finger bones.
+    **Fixed 4 Dec** in MeshTailor (its PR 16, `tools/fix_knuckles.js`): the knuckle joints moved back to where measured
+    hands have them, and every finger joint sank 40% of the finger's depth in from the back skin (they had sat 4 to 9 mm
+    outside it, so the fingers bent about a point above themselves). The test figures in `test/data/` and `test_model/`
+    are the fixed ones. With them the fist's fingertips reach 58 to 83% of the way from wrist to knuckles (were 79 to
+    100%), the fingers close to their limits, and the torn skin is gone. The thumb needs to stand further out of the palm
+    to pass over the closed fingers: it may go to the thumb base's clinical limit (70 degrees, AAOS), and does (62 to 67).

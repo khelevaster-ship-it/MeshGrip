@@ -200,7 +200,17 @@
       // it closes toward the clinical active range; nothing ever passes the joint limits
       // (a recipe may name its own targets, as the checks' test recipes do; the limits still hold)
       const aim = recipe.toward && typeof recipe.toward === "object" ? recipe.toward : table.activeRange;
-      if (f === "thumb" && recipe.thumbBase && BRK !== "nothumbbase") thumbBase = foldThumbBase(body, shape, recipe.thumbBase[0], turns, eps, cell);
+      if (f === "thumb" && recipe.thumbBase && BRK !== "nothumbbase") {
+        // the measured palmar angle first; if the thumb meets the fingers before it gets across, stand it further out of
+        // the palm, 5 degrees at a time, up to the thumb base's clinical limit
+        const j0 = shape.fingers.thumb.bones[0], top = recipe.thumbBaseMax || recipe.thumbBase[0]; let best = null;
+        for (let pal = recipe.thumbBase[0]; pal <= top + 1e-9; pal = pal + 5 > top && pal < top ? top : pal + 5) {
+          turns.delete(j0); const r = foldThumbBase(body, shape, pal, turns, eps, cell); r.palmarAim = pal;
+          if (!best || r.stop === "there" || r.turned > best.r.turned) best = { r, m: turns.get(j0) };
+          if (r.stop === "there") break;
+        }
+        turns.delete(j0); if (best.m) turns.set(j0, best.m); thumbBase = best.r;
+      }
       const F = shape.fingers[f], lim = F.joints.map((_, k) => BRK === "nolimit" ? 175 : Math.min(table.limits[f][k], aim[f] && aim[f][k] !== undefined ? aim[f][k] : table.limits[f][k]));
       const cur = F.rest.slice(), frozen = cur.map(() => false), why = cur.map(() => "");
       const range = lim.map((l, k) => Math.max(0, l - F.rest[k])), top = Math.max(...range) || 1, share = range.map(r => r / top);

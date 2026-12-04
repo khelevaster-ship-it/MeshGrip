@@ -65,7 +65,8 @@ for (const [who, file] of [["child", F.BOY], ["man (Tobb)", F.TOBB]]) {
     const mid = at(Fi.index.bones[1]).concat(at(Fi.middle.bones[1])), tip = at(Fi.thumb.bones[2]); let gap = Infinity;
     for (const a of tip) for (const b of mid) gap = Math.min(gap, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
     const tb = fist.thumbBase, cp = require("../grips/reference/contactpose.json").thumb_base;
-    check(who + ": the fist's thumb base folds it across the palm, within the measured hands' side angle (" + cp.p95[1] + " degrees)", tb && tb.to[1] <= cp.p95[1] + 0.01 && tb.to[0] <= cp.p95[0] + 0.01, tb ? JSON.stringify(tb.to.map(x => +x.toFixed(1))) : "not folded");
+    const fr = T.recipes.find(r => r.id === "fist"), pmax = fr.thumbBaseMax || cp.p95[0];
+    check(who + ": the fist's thumb base folds it across the palm, within the measured hands' side angle (" + cp.p95[1] + " degrees) and the thumb base's limit (" + pmax + " out of the palm)", tb && tb.to[1] <= cp.p95[1] + 0.01 && tb.to[0] <= pmax + 0.01, tb ? JSON.stringify(tb.to.map(x => +x.toFixed(1))) : "not folded");
     check(who + ": the fist's thumb tip lies on the index and middle fingers' middle bones (within 6 mm on a grown hand)", gap < 0.006 * sh.width / 0.08, (gap * 1000).toFixed(1) + " mm"); }
   check(who + ": the fist takes under 2 seconds", ms < 2000, ms + " ms");
   // the skin used for contact is skinned with all eight weights: checked against a plain sum written here

@@ -84,6 +84,7 @@
   "aaos_hendriks_2020": "Normal range of motion according to the AAOS (American Academy of Orthopaedic Surgeons), as tabled in the supplementary content of Hendriks et al., Plastic and Reconstructive Surgery Global Open 8(6), 2020 (finger values there from Richard and Parry: median of the right index finger).",
   "contactpose_p95": "The 95th percentile bend over all 50 ContactPose grasps (grips/reference/contactpose.json): real hands round real objects bend this far, which is more than the clinical active range in some joints.",
   "contactpose_thumb_base": "Where the thumb's first bone points in the palm's frame over all 2,597 ContactPose hands (grips/reference/contactpose.json, thumb_base): the fist folds it as far into the palm (95th percentile, palmar) and as close to the index finger (5th percentile, side) as measured hands go.",
+  "aaos_1965": "American Academy of Orthopaedic Surgeons, Joint Motion: Method of Measuring and Recording (1965), the normal values most range-of-motion tables repeat: the thumb's base (CMC) opens away from the palm (palmar abduction) up to 70 degrees.",
   "contactpose": "ContactPose: A Dataset of Grasps with Object Contact and Hand Pose. S. Brahmbhatt, C. Tang, C. D. Twigg, C. C. Kemp, J. Hays. ECCV 2020. https://contactpose.cc.gatech.edu/ (data: MIT licence, https://github.com/facebookresearch/ContactPose)"
  },
  "recipes": [
@@ -204,7 +205,9 @@
     43.1,
     -11.3
    ],
-   "thumbBaseSource": "contactpose_thumb_base"
+   "thumbBaseSource": "contactpose_thumb_base",
+   "thumbBaseMax": 70,
+   "thumbBaseMaxSource": "aaos_1965"
   },
   {
    "id": "sword",

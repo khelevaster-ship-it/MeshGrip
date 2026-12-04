@@ -16,7 +16,7 @@ for (const [who, file] of [["child", F.BOY], ["man (Tobb)", F.TOBB]]) {
   check(who + ": every finger bone has skin of its own, and no hand is a mitten", r.hands && !r.hands.l.mitten && !r.hands.r.mitten, r.hands && JSON.stringify(r.hands.r.skin));
   check(who + ": all eight weights are read", r.maxWeights === 8, "weights per point " + r.maxWeights);
   check(who + ": a fingertip is found for each finger", r.hands && ["l", "r"].every(s => Object.keys(r.hands[s].tips).length === 5));
-  check(who + ": the hand is a believable size (5 to 10 cm across the knuckles)", r.hands && r.hands.r.width > 0.045 && r.hands.r.width < 0.1, r.hands && (r.hands.r.width * 100).toFixed(1) + " cm");
+  check(who + ": the hand is a believable size (3.5 to 10 cm between the index and little-finger knuckle joints; a child's are about 4)", r.hands && r.hands.r.width > 0.035 && r.hands.r.width < 0.1, r.hands && (r.hands.r.width * 100).toFixed(1) + " cm");
 }
 const say = (name, file) => H.readBody(F.broken[name](file || F.BOY), rules);
 let r = say("mixamo");

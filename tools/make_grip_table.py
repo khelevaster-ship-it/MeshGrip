@@ -44,6 +44,9 @@ def main():
                 # the thumb's base folds it across the palm, over the fingers: as far into the palm (palmar) and as close
                 # to the index finger (side) as the measured hands go (their 95th and 5th percentiles)
                 tb = cp["thumb_base"]; rec["thumbBase"] = [tb["p95"][0], tb["p5"][1]]; rec["thumbBaseSource"] = "contactpose_thumb_base"
+                # on a hand whose fingers close tight the thumb may have to stand further out of the palm to pass over
+                # them: it may go up to the clinical limit of the thumb base, never past it
+                rec["thumbBaseMax"] = pub["thumb_cmc_abduction_max"]["degrees"]; rec["thumbBaseMaxSource"] = pub["thumb_cmc_abduction_max"]["source"]
         if r.get("reference"):
             ref = [cp["grasps"][k] for k in r["reference"]]
             rec["reference"] = {f: [round(sorted(g[f]["median"][i] for g in ref)[len(ref) // 2], 1) for i in range(len(limits[f]))] for f in FINGERS}
