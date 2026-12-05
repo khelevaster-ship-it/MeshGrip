@@ -13,6 +13,7 @@ const BREAKS = {
   thumbblocked: "the thumb is stopped by the handle on its way across and lies along it, not over the fingers",
   edgeroll: "a blade is not turned about its handle: its edges do not run along the forearm",
   jointline: "a fist's handle stays square to the middle finger, not along the line of the closed fingers' middle joints",
+  thumbpast: "the fist's thumb may reach past the index finger toward the guard (round the handle on the wrong side)",
   thumbroll: "the thumb's first bone is not turned on its own length (it cannot curl over the index finger on the man)",
 };
 module.exports = { BREAKS };
@@ -42,7 +43,14 @@ function handOf(body, side) {
   const skin = C.palmSkinOf(body.meshes, rep.hand, m => (m.lead || (m.lead = H.leadBones(m))).lead);
   return { wrist: at(rep.hand), elbow: el >= 0 ? at(el) : null, indexTip: rep.tips.index ? rep.tips.index.at : null, middleTip: rep.tips.middle ? rep.tips.middle.at : null, index: at(rep.chains.index[0]), middle: at(rep.chains.middle[0]), pinky: at(rep.chains.pinky[0]), normal: sh.normal, palmSkin: skin, side };
 }
+// (a hold asked for again, the same figure, hand, recipe and prop, is the one already made: checks 1, 7, 8, 9 and 10 all
+// look at the test sword's hold)
+const held = new WeakMap(); let sword = null; const SWORD = () => sword || (sword = readProp(path.join(DATA, "test_sword.glb")));
 function hold(who, side, recipeId, m) {
+  const k = who + side + recipeId, mine = held.get(m) || (held.set(m, {}), held.get(m)); if (mine[k]) return mine[k];
+  return (mine[k] = holdNew(who, side, recipeId, m));
+}
+function holdNew(who, side, recipeId, m) {
   const body = bodyOf(who), hand = handOf(body, side), rec = T.recipes.find(r => r.id === recipeId), t0 = Date.now();
   const h = GC.hold(body, side, hand, { P: new Float32Array(m.pts.flat()), tris: m.tri.flatMap(i => m.pts[i]), handle: m.handle, faces: m.tri }, rec, T, {});
   const M = h.seat.M, ap = p => [M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13], M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14]];
@@ -52,7 +60,7 @@ const gain = (p, f, k) => p.bends[f][k] - p.rest[f][k], DATA = path.join(__dirna
 
 // 1. the short sword grip (docs/findings.md 15): the test sword's cross is in the index finger's way; the repair turns the
 //    sword about its round grip, and the index finger then bends round it. Both bodies
-{ const sw = readProp(path.join(DATA, "test_sword.glb")), out = [];
+{ const sw = SWORD(), out = [];
   for (const [who, side] of [["TOBB", "r"], ["BOY", "l"]]) { const h = hold(who, side, "sword", sw); out.push({ who, ok: gain(h.pose, "index", 0) >= 5 && gain(h.pose, "index", 1) >= 10 && !h.judge.blocked.length && h.judge.deep <= 0.0005, text: who + side + " index knuckle +" + gain(h.pose, "index", 0).toFixed(0) + ", middle joint +" + gain(h.pose, "index", 1).toFixed(0) + ", deepest " + (h.judge.deep * 1000).toFixed(1) + " mm (" + (h.repairs.join("; ") || "no repair") + ")" }); }
   check("short grip: on the test sword the index finger bends round the grip below the cross, no skin inside the prop, on both bodies (break norepair)", out.every(o => o.ok), out.map(o => o.text).join("; ")); }
 
@@ -110,18 +118,19 @@ const gain = (p, f, k) => p.bends[f][k] - p.rest[f][k], DATA = path.join(__dirna
 // 7. a tight fist (the owner's review of stage 7, with photos: a handle is held with all four fingers stacked round it, deep
 //    in the palm, the thumb over the fingers): on the test sword (Tobb) each finger's middle joint bends at least half as
 //    far as measured hands holding a handle bend it; on a plain 32 mm handle the thumb lifts over the handle and its tip
-//    ends within a third of the hand's length (its own figure's) of the closed index finger's middle bone, on both bodies.
+//    ends within half the hand's length (its own figure's) of the closed index finger's middle bone, on both bodies
+//    (half, not a third, since the thumb is kept on the outside of the index finger, check 10).
 //    (On the test sword the man's thumb does not yet get over the index finger beside the cross: docs/findings.md 20.)
-{ const h = hold("TOBB", "r", "sword", readProp(path.join(DATA, "test_sword.glb"))), p = h.pose, ref = h.rec.reference;
+{ const h = hold("TOBB", "r", "sword", SWORD()), p = h.pose, ref = h.rec.reference;
   const low = ["index", "middle", "ring", "pinky"].filter(f => gain(p, f, 1) < 0.5 * ref[f][1]), th = [];
   for (const [who, side] of [["TOBB", "r"], ["BOY", "l"]]) { const g = hold(who, side, "sword", bar(0.032, 0.3)), tb = g.pose.thumbBase || {}, L = g.seat.report.frame.L;
-    th.push({ ok: tb.over && tb.stop === "placed" && tb.dist < L / 3, text: who + side + " thumb tip " + (isFinite(tb.dist) ? (tb.dist * 1000).toFixed(0) + " mm" : "not placed") + " from the index finger (allowed " + (L / 3 * 1000).toFixed(0) + ")" }); }
+    th.push({ ok: tb.over && tb.stop === "placed" && tb.dist < L / 2, text: who + side + " thumb tip " + (isFinite(tb.dist) ? (tb.dist * 1000).toFixed(0) + " mm" : "not placed") + " from the index finger (allowed " + (L / 2 * 1000).toFixed(0) + ")" }); }
   check("tight fist: on the test sword all four fingers close round the handle (each middle joint at least half the measured bend), and on a plain handle the thumb comes over to the index finger (breaks loosefist, thumbblocked, thumbroll)",
     !low.length && th.every(t => t.ok), "middle joints " + ["index", "middle", "ring", "pinky"].map(f => f + " " + gain(p, f, 1).toFixed(0) + "/" + ref[f][1]).join(", ") + "; " + th.map(t => t.text).join("; ")); }
 // 8. a blade's edges along the forearm (the owner's review of stage 7, with a drawing): the test sword's cross and blade are
 //    wide one way across the handle (along x in its own frame); held, that way lies along the forearm (within 20 degrees,
 //    seen down the handle), on both bodies
-{ const sw = readProp(path.join(DATA, "test_sword.glb")), out = [];
+{ const sw = SWORD(), out = [];
   for (const [who, side] of [["TOBB", "r"], ["BOY", "l"]]) { const h = hold(who, side, "sword", sw), M = h.seat.M, D = h.seat.report.target;
     const flatD = v => nz(sub(v, D.map(x => x * dot(v, D)))), wide = flatD([M[0], M[1], M[2]]), arm = flatD(sub(h.hand.elbow, h.hand.wrist));
     const deg = Math.acos(Math.min(1, Math.abs(dot(wide, arm)))) * 180 / Math.PI; out.push({ ok: deg <= 20, text: who + side + " " + deg.toFixed(0) + " degrees" }); }
@@ -129,10 +138,19 @@ const gain = (p, f, k) => p.bends[f][k] - p.rest[f][k], DATA = path.join(__dirna
 // 9. the grip along the fingers' middle joints (the owner's pins on sword try 2: the handle lies parallel to the line
 //    joining the little finger's and the index finger's middle joints, the fingers closed tight on it): on the test
 //    sword, within 10 degrees, on both bodies
-{ const sw = readProp(path.join(DATA, "test_sword.glb")), out = [];
+{ const sw = SWORD(), out = [];
   for (const [who, side] of [["TOBB", "r"], ["BOY", "l"]]) { const h = hold(who, side, "sword", sw), W = H.poseWorlds(h.body.skel, P.turnsArray(h.body.skel, h.pose.turns)), ch = h.body.hands[side].chains;
     const at = j => [W[j][12], W[j][13], W[j][14]], l = nz(sub(at(ch.pinky[1]), at(ch.index[1]))), D = nz(h.seat.report.axis), deg = Math.acos(Math.min(1, Math.abs(dot(l, D)))) * 180 / Math.PI;
     out.push({ ok: deg <= 10 && !h.judge.blocked.length && h.judge.deep <= 0.0005, text: who + side + " " + deg.toFixed(0) + " degrees" + (h.repairs.length ? " (" + h.repairs.join("; ") + ")" : "") }); }
   check("joint line: on the test sword the grip lies along the line of the closed fingers' middle joints, index to little finger, within 10 degrees, on both bodies (break jointline)", out.every(o => o.ok), out.map(o => o.text).join("; ")); }
+// 10. the thumb on the right side (the owner's pin on sword try 3: the thumb went round the handle between the index
+//     finger and the cross): on the test sword the thumb's tip is not more than 6 mm past the index finger's middle
+//     bone toward the cross, along the handle, on both bodies
+{ const sw = SWORD(), out = [];
+  for (const [who, side] of [["TOBB", "r"], ["BOY", "l"]]) { const h = hold(who, side, "sword", sw), ch = h.body.hands[side].chains, D = nz(h.seat.report.axis), sc = h.pose.shape.width / 0.08;
+    const tip = P.tipAt(h.body, side, "thumb", h.pose.turns), W = H.poseWorlds(h.body.skel, P.turnsArray(h.body.skel, h.pose.turns)), at = j => [W[j][12], W[j][13], W[j][14]];
+    const mid = at(ch.index[1]).map((x, i) => (x + at(ch.index[2])[i]) / 2), sgn = Math.sign(dot(sub(at(ch.index[0]), at(ch.pinky[0])), D)) || 1, past = dot(sub(tip, mid), D) * sgn;
+    out.push({ ok: past <= 0.006 * sc, text: who + side + " " + (past * 1000).toFixed(0) + " mm" }); }
+  check("thumb side: on the test sword the thumb's tip lies over the index finger, not past it toward the cross (within 6 mm along the handle), on both bodies (break thumbpast)", out.every(o => o.ok), out.map(o => o.text).join("; ")); }
 check("all: the checks ran in under a minute and a half", (Date.now() - t0) / 1000 < 90, ((Date.now() - t0) / 1000).toFixed(1) + " s");
 done();

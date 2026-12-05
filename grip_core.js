@@ -18,7 +18,7 @@
   // one try: seat with these settings, close the hand, judge it
   function attempt(body, side, hand, prop, recipe, table, seatOpts, opts) {
     const seat = C.seat(hand, prop.P, prop.handle, recipe, Object.assign({ faces: prop.faces, clicked: opts.clicked }, seatOpts));
-    const tris = moved(seat.M, prop.tris), pose = P.poseHand(body, side, recipe.id, table, null, { prop: { tris }, set: opts.set });
+    const tris = moved(seat.M, prop.tris), pose = P.poseHand(body, side, recipe.id, table, null, { prop: { tris, axis: seat.report.axis }, set: opts.set });
     return { seat, tris, pose, judge: judge(body, side, pose, seat, recipe, opts), settings: seatOpts };
   }
   // what is wrong with a hold: a wrapping finger stopped at its knuckle before it could bend round the handle (a guard

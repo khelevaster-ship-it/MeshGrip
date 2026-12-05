@@ -181,3 +181,10 @@ Also found:
     hold quick the skin obstacle a closing finger rebuilds at every step now fills its grid cells only when asked (the
     same faces, found lazily) and each joint's rest frame is worked out once per skeleton: a hold takes about half as
     long, and a sword hold with the line-up 5 to 9 s.
+22. **The thumb on the outside of the index finger (the owner's pin on sword try 3).** Aimed at the closed index finger's
+    middle bone, the man's thumb found its nearest clear way there round the handle, between the index finger and the
+    cross: its tip 20 mm past the index finger along the handle (the boy's 10). The thumb's search now counts any part
+    of its tip more than 4 mm past the index finger, along the handle toward the guard, three times over, so it settles
+    across the outside of the index finger instead: tip 4 mm short of it (man) and 1 mm past (boy). Its tip then ends
+    further from the middle bone's centre (40 mm on the man's plain 32 mm handle, was 16), so check 7 now allows half the
+    hand's length there, not a third; check 10 holds the side. The grip checks reuse a hold asked for twice (34 s, was 88).

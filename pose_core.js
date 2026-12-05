@@ -281,7 +281,7 @@
       let placed = false;
       // (a fist's thumb is placed clear of the prop; break thumbblocked or thumbinside: it is not, and goes as below)
       if (f === "thumb" && propOb && recipe.seat && recipe.seat.fist && recipe.thumbBase && BRK !== "thumbblocked" && BRK !== "thumbinside") {
-        const w = wrapThumb(body, side, shape, turns, propOb, recipe, eps, cell, table);
+        const w = wrapThumb(body, side, shape, turns, propOb, recipe, eps, cell, table, opts.prop.axis);
         if (w) { placed = true; turns.set(shape.fingers.thumb.bones[0], w.m); thumbBase = { over: true, stop: "placed", roll: w.roll, turned: w.palmar, palmar: w.palmar, side: w.side, dist: w.dist, stoodOut: { bends: w.open } }; }
         else { turns.delete(shape.fingers.thumb.bones[0]); turnsFor(skel, shape, { thumb: shape.fingers.thumb.rest }, turns); }
       }
@@ -439,12 +439,16 @@
   // or the handle, stopping where they touch. (Clear: within a fifth of a
   // millimetre of the prop's faces, and within 2 mm of the fingers' skin, soft against soft as a pressed thumb is.) Returns { m, open, palmar,
   // side, roll, dist } or null when no direction is clear.
-  function wrapThumb(body, side, shape, turns, propOb, recipe, eps, cell, table) {
+  function wrapThumb(body, side, shape, turns, propOb, recipe, eps, cell, table, axis) {
     const skel = body.skel, F = shape.fingers, j = F.thumb.bones[0], worlds = () => H.poseWorlds(skel, turnsArray(skel, turns));
     const open = F.thumb.rest.map(r => Math.min(r, 0)); turns.delete(j); turnsFor(skel, shape, { thumb: open }, turns);
     const W0 = worlds(), a0 = thumbBaseAngles(skel, shape, W0), M0 = skinMats(skel, W0);
     const goalPts = pointsOf(body, [F.index.bones[1]]).map(q => skinOne(q, M0)); if (!goalPts.length) return null;
     const goal = goalPts.reduce((c, q) => add(c, mulv(q, 1 / goalPts.length)), [0, 0, 0]);
+    // (along the handle, the thumb's tip is kept on the fingers' side of the index finger, not past it toward the guard:
+    // a fist's thumb lies across the outside of the index finger, not round the handle between it and the guard, the
+    // owner's pin on sword try 3. A tip more than 4 mm past counts three times its distance more; break thumbpast: not)
+    const Dn = axis ? nz(axis) : null, toIndex = Dn ? Math.sign(dot(sub(head(W0[F.index.bones[0]]), head(W0[F.pinky.bones[0]])), Dn)) || 1 : 0, past = 0.004 * shape.width / 0.08;
     const others = [].concat(...["index", "middle", "ring", "pinky"].map(g => F[g].bones));
     const obs = obstacle(body, [shape.hand].concat(others), F.thumb.bones, M0, cell);
     const all = pointsOf(body, F.thumb.bones), outer = new Set(F.thumb.bones.slice(1)), tipT = body.hands[side].tips.thumb;
@@ -462,7 +466,7 @@
     // thumb is inside the prop or deep in the fingers (every skin point of the thumb is tried; a pose no nearer than
     // `bound` is not tried at all)
     const evalAt = (v, bound) => { turnsFor(skel, shape, { thumb: [v[3], v[4]] }, turns); place(v[0], v[1], v[2]); const M = skinMats(skel, worlds());
-      const d = len(sub(skinOne({ m: tipM, v: tipT.v }, M), goal)); if (bound !== undefined && d >= bound) return Infinity;
+      const tp = skinOne({ m: tipM, v: tipT.v }, M), over = Dn && BRK !== "thumbpast" ? Math.max(0, dot(sub(tp, goal), Dn) * toIndex - past) : 0, d = len(sub(tp, goal)) + 3 * over; if (bound !== undefined && d >= bound) return Infinity;
       for (const q of all) { const p = skinOne(q, M), a = signedDist(p, propOb) * (propOb.outward || 1), b = outer.has(q.lead) ? signedDist(p, obs) : Infinity; if ((isFinite(a) && a < -0.0002) || (isFinite(b) && b < -0.002)) return Infinity; }
       return d; };
     const loV = [lo, -80, -ROLL, open[0], open[1]], hiV = [top, a0.side, ROLL, lim[0], lim[1]];
@@ -476,7 +480,7 @@
         if (!moved) step = step.map(x => x / 2); }
       if (!best || d < best.dist) best = { pal: v[0], sd: v[1], rl: v[2], dist: d, bends: [v[3], v[4]] }; }
     if (!best) { turns.delete(j); turnsFor(skel, shape, { thumb: F.thumb.rest }, turns); return null; }
-    turnsFor(skel, shape, { thumb: best.bends }, turns); place(best.pal, best.sd, best.rl); return { m: turns.get(j), open: best.bends, palmar: best.pal, side: best.sd, roll: best.rl, dist: best.dist };
+    turnsFor(skel, shape, { thumb: best.bends }, turns); place(best.pal, best.sd, best.rl); const dist = len(sub(skinOne({ m: tipM, v: tipT.v }, skinMats(skel, worlds())), goal)); return { m: turns.get(j), open: best.bends, palmar: best.pal, side: best.sd, roll: best.rl, dist };
   }
   function foldThumbBase(body, shape, palmar, turns, eps, cell, propOb, start, onto) {
     const skel = body.skel, F = shape.fingers, j = F.thumb.bones[0], j2 = F.thumb.bones[1];
