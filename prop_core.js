@@ -6,7 +6,8 @@
 //   guessHandle(P, recipe, handLen)   { idx, sure, why } for a prop with no Handle piece
 //   handleAt(P, point, handLen)       the handle around a clicked point (the one-click repair)
 //   seat(hand, P, handleIdx, recipe, opts)  { M (4x4, column-major, moves the prop's world points), report }
-//     opts: { faces (index triples, to fill long faces in), roll and slide (the automatic repairs), clicked }
+//     opts: { faces (index triples, to fill long faces in), roll and slide (the automatic repairs), clicked, press (a fist's
+//     handle squeezed this much further into the palm) }
 // MESHGRIP_BREAK names: seataxis seatflip seatdepth guessend alwayssure nosize guardclear shieldcurl pistolroll facefill loosefist edgeroll
 (function propCoreSource(root) {
   "use strict";
@@ -255,6 +256,8 @@
     // never passes the skin), then half a millimetre at a time
     if (BRK !== "seatdepth") { for (let k = 0, gp = gapAt(depth); k < 400 && gp > AIR + 0.0005; k++) { depth -= Math.min(cell, Math.max(0.0005, gp - AIR - 0.0005)); gp = gapAt(depth); } }
     else depth = 0;
+    // (the fist's last pose squeezes the handle a little further into the palm's soft skin: opts.press, metres)
+    if (opts.press && sr.fist) depth -= opts.press;
     report.gap = gapAt(depth); report.depth = depth;
     // the matrix: p -> R (s (p - c)) + t
     const t = add(T0, mul(F.n, depth)), Rs = R.map(r => mul(r, s)), off = sub(t, ap(Rs, pr.c));

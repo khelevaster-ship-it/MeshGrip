@@ -18,7 +18,10 @@
   // one try: seat with these settings, close the hand, judge it
   function attempt(body, side, hand, prop, recipe, table, seatOpts, opts) {
     const seat = C.seat(hand, prop.P, prop.handle, recipe, Object.assign({ faces: prop.faces, clicked: opts.clicked }, seatOpts));
-    const tris = moved(seat.M, prop.tris), pose = P.poseHand(body, side, recipe.id, table, null, { prop: { tris, axis: seat.report.axis }, set: opts.set });
+    // (the fist's last pose is told the handle's centre and how far its end on the little finger's side lies from it, 1 mm
+    // short of the end: past there is the pommel)
+    const r = seat.report, end = opts.envelop && r.span ? (Math.abs(r.span[0] - r.pinkyAt) < Math.abs(r.span[1] - r.pinkyAt) ? r.span[0] + 0.001 : r.span[1] - 0.001) : undefined;
+    const tris = moved(seat.M, prop.tris), pose = P.poseHand(body, side, recipe.id, table, null, { prop: { tris, axis: r.axis, centre: opts.envelop ? r.handleCentre : undefined, end }, set: opts.set });
     return { seat, tris, pose, judge: judge(body, side, pose, seat, recipe, opts), settings: seatOpts };
   }
   // what is wrong with a hold: a wrapping finger stopped at its knuckle before it could bend round the handle (a guard
@@ -83,6 +86,16 @@
         const room = a.seat.report.room; if (a.judge.score > 0 && room > 0.004) for (const k of [0.5, 1]) take(attempt(body, side, hand, prop, recipe, table, Object.assign({ slide: room * k }, set), opts));
         if (bestLine < 6) break; }
     }
+    // the fist's last pose (the owner's photos and review of sword tries 4 to 9, 5 Dec: the hand stays exactly where it
+    // is): the thumb wraps the handle the other way from the fingers, round the side they leave open, its end over the
+    // handle just past the index finger; the fingers close knuckle first on a handle squeezed 2 mm deeper into the palm,
+    // and the little finger closes on the handle beside the ring finger. Kept where the hold is no worse, or where nothing
+    // is blocked or missed and no skin is more than 2 mm in (the little finger's side on a pommel); break thumbsameway or
+    // loosefist: not done
+    if (recipe.seat && recipe.seat.fist && BRK !== "thumbsameway" && BRK !== "loosefist") {
+      const e = attempt(body, side, hand, prop, recipe, table, Object.assign({}, best.settings, { press: BRK === "loosewrap" ? 0 : 0.002 }), Object.assign({}, opts, { envelop: true })), t = e.pose.thumbBase;
+      tries.push(e);
+      if (t && t.stop === "placed" && t.envelop && (e.judge.score <= best.judge.score || !e.judge.blocked.length && !e.judge.miss.length && e.judge.deep < 0.002)) { e.seat.report.jointLine = best.seat.report.jointLine; e.settings = best.settings; best = e; } }
     const repairs = [];
     if (best !== first) { const s = best.settings; if (s.slide) repairs.push("I moved the hand " + Math.round(s.slide * 1000) + " mm down the handle"); if (s.roll) repairs.push("I turned the prop " + s.roll + " degrees about its handle"); }
     return Object.assign({}, best, { repairs, tries: tries.length, misses: misses(body, side, best, recipe, opts), notes: notes(best, recipe, table) });

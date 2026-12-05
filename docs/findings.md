@@ -188,3 +188,20 @@ Also found:
     across the outside of the index finger instead: tip 4 mm short of it (man) and 1 mm past (boy). Its tip then ends
     further from the middle bone's centre (40 mm on the man's plain 32 mm handle, was 16), so check 7 now allows half the
     hand's length there, not a third; check 10 holds the side. The grip checks reuse a hold asked for twice (34 s, was 88).
+    (Replaced by 23: the thumb now wraps the other way, and this penalty is gone.)
+23. **The fist's last pose (the owner's photos and pins on sword tries 4 to 10).** A real fist's thumb envelops the handle
+    the opposite way to the fingers, its end lying over the handle just above the index finger. Moving the hand to get
+    there (try 5) undid everything that was right, so the hold now keeps the fist exactly where it put it and poses the
+    hand once more: seen down the handle, the thumb's last joint must lie outside the arc the fingers wrap, and its goal
+    is just past the index finger's last bone (30 mm toward the index side and 10 mm out, for an 8 cm hand), with the
+    thumb's base allowed 20 degrees further out of the palm; few directions are clear there, so that search is finer
+    (6-degree steps, turned on its own length, three more bends, eight starts). The four fingers close from the knuckle
+    first (shares 1, 0.6, 0.3) on a handle squeezed 2 mm deeper into the palm: a hair tighter. The man's hand is wide for
+    the test sword's 100 mm handle once his index finger sits by the cross, and his little finger reached the pommel and
+    rested on its edge, open; sliding the hand even 3 mm toward the cross put the index finger into the cross. So the
+    little finger turns 8 degrees in toward the ring finger and only the handle stops it, not the pommel past the handle's
+    end: it closes as the ring finger does, its side pressing 1.3 mm into the pommel as flesh would. The last pose is kept
+    where nothing is blocked or missed and no skin is 2 mm in (checks 1 and 9 allow that 2 mm too). A sword hold takes
+    about 15 s (the grip checks about 90 s; their budget is now two minutes). Checks 10 (the other way, the end past the
+    index, and where the owner approved it: the thumb's turn on its own length now moves its end only 4 mm, so that
+    pin is what holds it), 11 (tighter) and 12 (the little finger). A finger set by hand keeps its own curl shares.
