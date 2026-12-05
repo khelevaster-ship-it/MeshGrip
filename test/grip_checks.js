@@ -17,6 +17,8 @@ const BREAKS = {
   thumbshort: "in the fist's last pose the thumb aims at the index finger's last bone itself, not past it over the handle",
   loosewrap: "in the fist's last pose the fingers close as before (tip first) on a handle not squeezed deeper",
   pinkyopen: "in the fist's last pose the little finger is not turned in and stops on the pommel's edge",
+  fistfixed: "a fist on a thick handle is not opened from the fist on a handle of the measured thickness",
+  thumbknuckles: "on a thick handle the thumb may go round over the knuckles' side, away from the fingertips",
   thumbroll: "the thumb's first bone is not turned on its own length (it cannot curl over the index finger on the man)",
 };
 module.exports = { BREAKS };
@@ -185,6 +187,32 @@ function downHandle(h, side) {
   for (const [who, side] of [["TOBB", "r"], ["BOY", "l"]]) { const h = hold(who, side, "sword", sw), d = downHandle(h, side), dd = d.R(d.ch.pinky[2]) - d.R(d.ch.ring[2]);
     out.push({ ok: dd <= 0.004 * d.sc && h.judge.deep < 0.002, text: who + side + " little finger's last joint " + (dd * 1000).toFixed(1) + " mm further out than the ring finger's (allowed " + (4 * d.sc).toFixed(1) + "), deepest skin " + (h.judge.deep * 1000).toFixed(1) + " mm" }); }
   check("little finger closed: on the test sword the little finger closes on the handle as the ring finger does, pressing at most 2 mm into the pommel, on both bodies (break pinkyopen)", out.every(o => o.ok), out.map(o => o.text).join("; ")); }
-// (two minutes: the fist's last pose, its finer thumb search, makes each sword hold about 15 s)
-check("all: the checks ran in under two minutes", (Date.now() - t0) / 1000 < 120, ((Date.now() - t0) / 1000).toFixed(1) + " s");
+// 13. a thick handle (the owner on the mallet, 5 Dec: a fist on a wide handle keeps its shape and opens, the fingers and
+//     thumb in the same places relative to one another, the gaps wider; the thumb never wraps the same way as the
+//     fingers): on a plain 60 mm handle, on both bodies, the fist is opened from the one on a handle of the measured
+//     thickness; the four fingers and the thumb touch it, nothing is blocked, no skin is 2 mm in; and seen down the
+//     handle the thumb's tip lies on the arc from the thumb's base the other way round to the index fingertip (never
+//     over the knuckles' side). On the man's hand it reaches far enough to be nearer round the handle to the index
+//     fingertip than to the index knuckle; the boy's small hand goes the same way but does not reach that far
+const FAT = bar(0.06, 0.3);
+{ const fat = FAT, out = [];
+  for (const [who, side, near] of [["TOBB", "r", true], ["BOY", "l", false]]) { const h = hold(who, side, "sword", fat), d = downHandle(h, side), t = h.pose.fit.touch, dA = (x, y) => Math.abs(((x - y) % 360 + 540) % 360 - 180);
+    const tip = d.ang(P.tipAt(h.body, side, "thumb", h.pose.turns)), it = d.ang(P.tipAt(h.body, side, "index", h.pose.turns)), base = d.ang(d.at(d.ch.thumb[0])), all = ["index", "middle", "ring", "pinky", "thumb"].every(f => t[f]);
+    const g = x => ((base - x) % 360 + 360) % 360, onArc = g(tip) < g(it), nearer = dA(tip, it) < dA(tip, 0);
+    out.push({ ok: !!h.opened && all && !h.judge.blocked.length && h.judge.deep < 0.002 && onArc && (!near || nearer), text: who + side + (h.opened ? " opened" : " not opened") + ", touching " + ["index", "middle", "ring", "pinky", "thumb"].filter(f => t[f]).length + " of 5, deepest " + (h.judge.deep * 1000).toFixed(1) + " mm, thumb tip " + (onArc ? "on" : "off") + " the arc the other way round, " + dA(tip, it).toFixed(0) + " degrees from the index fingertip, " + dA(tip, 0).toFixed(0) + " from its knuckle" + (near ? " (must be nearer the fingertip)" : "") }); }
+  check("thick handle: on a 60 mm handle the fist keeps its shape and opens to fit, all five touching, the thumb round the other way toward the fingertips, on both bodies (break fistfixed)", out.every(o => o.ok), out.map(o => o.text).join("; ")); }
+// 14. the thumb kept off the knuckles' side (the owner's review of mallet tries 1 and 2, 5 Dec: the thumb came round over
+//     the knuckles, the same way as the fingers): on the man's opened fist on the 60 mm handle the thumb is laid again,
+//     pulled toward a point just off the handle's skin by the index knuckle; it still ends on the arc the other way round,
+//     nearer the index fingertip than the knuckle (break thumbknuckles: the thumb goes to the knuckle)
+{ const h = hold("TOBB", "r", "sword", FAT), r = h.seat.report, D = nz(r.axis), c = r.handleCentre, sh = h.pose.shape, sc = sh.width / 0.08, d0 = downHandle(h, "r");
+  const kn = d0.at(d0.ch.index[0]), w = sub(kn, c), t = dot(w, D), rd = nz(sub(w, D.map(x => x * t))), goal = [0, 1, 2].map(i => c[i] + D[i] * t + rd[i] * (0.03 + 0.006 * sc));
+  const turns = new Map(h.pose.turns), wt = P.wrapThumb(h.body, "r", sh, turns, P.propObstacle(h.tris, r.frame.centre, 0.25 * sc, 0.002 * sc), h.rec, 0.001 * sc, 0.006 * sc, T, r.axis, c, goal, () => 0);
+  const d = downHandle(Object.assign({}, h, { pose: Object.assign({}, h.pose, { turns }) }), "r"), dA = (x, y) => Math.abs(((x - y) % 360 + 540) % 360 - 180);
+  const tip = d.ang(P.tipAt(h.body, "r", "thumb", turns)), it = d.ang(P.tipAt(h.body, "r", "index", turns)), base = d.ang(d.at(d.ch.thumb[0])), g = x => ((base - x) % 360 + 360) % 360;
+  check("thumb off the knuckles: pulled toward the index knuckle on the 60 mm handle, the man's thumb still ends round the other way, nearer the index fingertip than the knuckle (break thumbknuckles)", !!wt && g(tip) < g(it) && dA(tip, it) < dA(tip, 0),
+    (wt ? "laid" : "not laid") + ", tip " + dA(tip, it).toFixed(0) + " degrees from the index fingertip, " + dA(tip, 0).toFixed(0) + " from the knuckle, " + (g(tip) < g(it) ? "on" : "off") + " the arc the other way round"); }
+// (three and a half minutes: the fist's last pose, its finer thumb search, makes each sword hold about 15 s, and the thick
+// handle's opened fist about 30 s a body, longer where the boy's thumb needs its second search)
+check("all: the checks ran in under three and a half minutes", (Date.now() - t0) / 1000 < 210, ((Date.now() - t0) / 1000).toFixed(1) + " s");
 done();

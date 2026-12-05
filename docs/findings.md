@@ -205,3 +205,21 @@ Also found:
     about 15 s (the grip checks about 90 s; their budget is now two minutes). Checks 10 (the other way, the end past the
     index, and where the owner approved it: the thumb's turn on its own length now moves its end only 4 mm, so that
     pin is what holds it), 11 (tighter) and 12 (the little finger). A finger set by hand keeps its own curl shares.
+24. **A fist on a thick handle (the owner on the mallet, 5 Dec, and mallet tries 1 to 3).** "When a handle is wide the
+    fist just opens a bit and the thumb and fingers start in the same positions relative to each other, they just widen
+    the gap." Where the handle's median thickness (its Handle piece's points from its line) is over 1.4 times the
+    measured hands' (29 mm, so over 41 mm: the 52 mm mallet yes, the 37 mm spear no), the fist is first made on a round
+    handle of the hands' own thickness lying on the same line and touching the palm where the real one does; each finger
+    then opens back toward rest, a fiftieth at a time, until clear of the real handle, closes again until it touches it,
+    and opens while more than 0.5 mm in. The thumb is aimed where it lay on the thin handle, moved straight out onto the
+    real skin (6 mm off it for an 8 cm hand), with its last joint and tip kept near the skin, and its base allowed 15
+    degrees more out of the palm, 60 more to the side and 30 more on its own length. Seen down the handle its tip must
+    be nearer round it to the index fingertip than to the index knuckle, and its last joint not 30 degrees further
+    toward the knuckle: on the owner's mallet without that rule it came over the knuckles, the same way as the fingers
+    (tries 1 and 2). The boy's small hand cannot reach that far round a 60 mm handle; then the tip and last joint only
+    keep to the arc from the thumb's base the other way round to the index fingertip, the tip further along it (a
+    second search, about 15 s more). Checks 13 (the 60 mm handle, both bodies: opened, all five touching, nothing
+    blocked, under 2 mm in, the thumb round the other way; on the man nearer the fingertip) and 14 (the man's thumb laid
+    again pulled toward the knuckle stays round the other way: on a plain handle the thumb goes the right way even
+    without the rule, so this is what proves it). The grip checks take about two to three minutes; their budget is now
+    three and a half.

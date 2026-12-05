@@ -13,6 +13,8 @@
   const P = isNode ? require("./pose_core.js") : root.PoseCore, C = isNode ? require("./prop_core.js") : root.PropCore, H = isNode ? require("./hand_core.js") : root.HandCore;
   const WRAP = ["index", "middle", "ring", "pinky"], NAME = { thumb: "thumb", index: "index finger", middle: "middle finger", ring: "ring finger", pinky: "little finger" };
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s], len = a => Math.sqrt(dot(a, a)), nz = a => mul(a, 1 / (len(a) || 1));
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
   function moved(M, tris) { const out = new Array(tris.length); for (let i = 0; i < tris.length; i += 3) { const x = tris[i], y = tris[i + 1], z = tris[i + 2]; out[i] = M[0] * x + M[4] * y + M[8] * z + M[12]; out[i + 1] = M[1] * x + M[5] * y + M[9] * z + M[13]; out[i + 2] = M[2] * x + M[6] * y + M[10] * z + M[14]; } return out; }
   // one try: seat with these settings, close the hand, judge it
@@ -23,6 +25,53 @@
     const r = seat.report, end = opts.envelop && r.span ? (Math.abs(r.span[0] - r.pinkyAt) < Math.abs(r.span[1] - r.pinkyAt) ? r.span[0] + 0.001 : r.span[1] - 0.001) : undefined;
     const tris = moved(seat.M, prop.tris), pose = P.poseHand(body, side, recipe.id, table, null, { prop: { tris, axis: r.axis, centre: opts.envelop ? r.handleCentre : undefined, end }, set: opts.set });
     return { seat, tris, pose, judge: judge(body, side, pose, seat, recipe, opts), settings: seatOpts };
+  }
+  // a fist on a handle thicker than the measured hands' keeps its shape and opens to fit (the owner on the mallet, 5 Dec:
+  // the fingers and thumb keep their places relative to one another, the gaps between them widen). Returns the opened
+  // hold, or null where the handle is not 40% thicker than theirs (the spear's 37 mm shaft takes the plain fist)
+  function openFist(body, side, prop, recipe, table, a, opts) {
+    const r = a.seat.report, D = nz(r.axis), C = r.handleCentre, M = a.seat.M, r0 = (recipe.seat.thick || 29) / 2000;
+    const ap = i => { const x = prop.P[i * 3], y = prop.P[i * 3 + 1], z = prop.P[i * 3 + 2]; return [M[0] * x + M[4] * y + M[8] * z + M[12], M[1] * x + M[5] * y + M[9] * z + M[13], M[2] * x + M[6] * y + M[10] * z + M[14]]; };
+    const ax = p => { const w = sub(p, C), t = dot(w, D); return [t, len(sub(w, mul(D, t)))]; };
+    // the real handle's skin: its Handle piece's points' median distance from the axis, every 4 mm along it and overall
+    const bins = new Map(); for (const i of (prop.handle || [])) { const [t, q] = ax(ap(i)), k = Math.round(t / 0.004); if (!bins.has(k)) bins.set(k, []); bins.get(k).push(q); }
+    if (!bins.size) return null; const R = new Map(), all = []; for (const [k, v] of bins) { v.sort((x, y) => x - y); R.set(k, v[v.length >> 1]); all.push(...v); }
+    all.sort((x, y) => x - y); const R0 = all[all.length >> 1]; if (!(R0 > 1.4 * r0)) return null;
+    const Rat = t => { const k = Math.round(t / 0.004); return R.has(k) ? R.get(k) : R.has(k - 1) ? R.get(k - 1) : R.has(k + 1) ? R.get(k + 1) : null; };
+    // 1. the fist closed on a round handle of the measured hands' thickness on the same line, its skin touching the palm
+    //    where the real handle's does
+    const toPalm = nz((w => sub(w, mul(D, dot(w, D))))(sub(r.frame.centre, C))), Cv = add(C, mul(toPalm, R0 - r0));
+    const u = nz(cross(D, Math.abs(D[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])), v = cross(D, u), N = 32, half = Math.max(0.06, r.span ? (r.span[1] - r.span[0]) / 2 : 0.06), cyl = [];
+    const ring = (k, s) => { const t = k / N * 2 * Math.PI; return add(add(Cv, mul(D, s * half)), add(mul(u, r0 * Math.cos(t)), mul(v, r0 * Math.sin(t)))); };
+    for (let k = 0; k < N; k++) { const p0 = ring(k, -1), p1 = ring(k + 1, -1), p2 = ring(k, 1), p3 = ring(k + 1, 1); cyl.push(...p0, ...p1, ...p2, ...p1, ...p3, ...p2); }
+    const V = P.poseHand(body, side, recipe.id, table, null, { prop: { tris: cyl, axis: r.axis, centre: Cv }, set: opts.set });
+    const skel = body.skel, shape = V.shape, turns = new Map(V.turns), ch = body.hands[side].chains, set = opts.set || {}, bends = {}, share = {}, ALL = ["index", "middle", "ring", "pinky", "thumb"];
+    const tb = shape.fingers.thumb.bones[0], q0 = V.turns.get(tb), qq = q0 && P.quatOf(q0), ang = qq ? 2 * Math.acos(Math.max(-1, Math.min(1, qq[3]))) * 180 / Math.PI : 0, axq = qq && ang > 1e-6 ? nz([qq[0], qq[1], qq[2]]) : null;
+    // (a finger a share k of the way from rest to where it closed on the round handle, every joint alike; the thumb's base too)
+    const put = (f, k) => { const rest = shape.fingers[f].rest; bends[f] = V.bends[f].map((x, i) => rest[i] + (x - rest[i]) * k); share[f] = k;
+      P.turnsFor(skel, shape, { [f]: bends[f] }, turns, V.spreads); if (f === "thumb") { if (axq) turns.set(tb, P.turnMatrix(axq, ang * k)); else turns.delete(tb); } };
+    // (how far a finger's skin is inside the real handle, seen as a bar of its measured skin: 0 when clear)
+    const inside = f => { let d = 0; const own = new Set(ch[f]); for (const p of P.fingerSkin(body, side, turns)) { if (!own.has(p.lead)) continue; const [t, q] = ax(p.at), Rh = Rat(t); if (Rh !== null && Rh - q > d) d = Rh - q; } return d; };
+    // 2. each finger opens back toward rest, a fiftieth of the way at a time, until clear of the real handle (or as clear as it gets)
+    for (const f of ALL) { if (set[f]) { bends[f] = V.bends[f]; continue; } let at = -1, low = Infinity, lowK = 0;
+      for (let k = 1; k >= -1e-9; k -= 0.02) { put(f, k); const d = inside(f); if (d <= 0.0005) { at = k; break; } if (d < low) { low = d; lowK = k; } }
+      put(f, at >= 0 ? at : lowK); }
+    // 3. then closes again until its skin meets the real handle as it really is, and opens again while it is in it
+    const scale = shape.width / 0.08, propOb = P.propObstacle(a.tris, r.frame.centre, 0.25 * scale, 0.002 * scale), eps = 0.001 * scale;
+    for (const f of ALL) { if (set[f]) continue; let k = share[f];
+      for (let s = 0; s < 60 && k < 1 - 1e-9; s++) { const fit = P.fitScore(body, shape, turns, propOb, eps); if (fit.touch[f] || (fit.deepAt && fit.deepAt.finger === f && fit.deepest > 0.0005)) break; k += 0.02; put(f, k); }
+      if (f === "thumb") continue;
+      for (let s = 0; s < 60 && k > 0; s++) { const fit = P.fitScore(body, shape, turns, propOb, eps); if (!(fit.deepAt && fit.deepAt.finger === f && fit.deepest > 0.0005)) break; k -= 0.02; put(f, k); } }
+    // 4. the thumb: aimed where its tip lay on the round handle, moved straight out from the axis onto the real handle's
+    //    skin, and laid round it (its last joint a thumb's half-thickness off the skin, counted twice; its tip just off it,
+    //    four times), by the thumb's own search, clear of the handle and toward the fingertips (pose_core)
+    if (!set.thumb && V.thumbBase && V.thumbBase.stop === "placed") {
+      const tipV = P.tipAt(body, side, "thumb", V.turns), w = sub(tipV, C), t = dot(w, D), rd = nz(sub(w, mul(D, t))), goal = add(add(C, mul(D, t)), mul(rd, (Rat(t) || R0) + 0.006 * scale));
+      const onto = (ip, tp) => { const [ti, qi] = ax(ip), [tt, qt] = ax(tp); return 2 * Math.abs(qi - ((Rat(ti) || R0) + 0.011 * scale)) + 4 * Math.abs(qt - ((Rat(tt) || R0) + 0.006 * scale)); };
+      const wt = P.wrapThumb(body, side, shape, turns, propOb, recipe, eps, 0.006 * scale, table, r.axis, C, goal, onto);
+      if (wt) { turns.set(tb, wt.m); bends.thumb = wt.open; } }
+    const fit = P.fitScore(body, shape, turns, propOb, eps), pose = Object.assign({}, V, { turns, bends, fit, thumbBase: Object.assign({}, V.thumbBase, { opened: true }) });
+    return Object.assign({}, a, { pose, judge: judge(body, side, pose, a.seat, recipe, opts), opened: { R0, r0 } });
   }
   // what is wrong with a hold: a wrapping finger stopped at its knuckle before it could bend round the handle (a guard
   // in its way), a finger that missed the prop, skin left inside the prop. Fingers set by hand and fingers the recipe keeps
@@ -96,6 +145,9 @@
       const e = attempt(body, side, hand, prop, recipe, table, Object.assign({}, best.settings, { press: BRK === "loosewrap" ? 0 : 0.002 }), Object.assign({}, opts, { envelop: true })), t = e.pose.thumbBase;
       tries.push(e);
       if (t && t.stop === "placed" && t.envelop && (e.judge.score <= best.judge.score || !e.judge.blocked.length && !e.judge.miss.length && e.judge.deep < 0.002)) { e.seat.report.jointLine = best.seat.report.jointLine; e.settings = best.settings; best = e; } }
+    // a handle thicker than the measured hands' (a mallet's 60 mm, against their 29): the fist keeps its shape and opens
+    // to fit (openFist); break fistfixed: not done
+    if (recipe.seat && recipe.seat.fist && BRK !== "fistfixed" && BRK !== "loosefist" && best.seat.report.handleCentre) { const o = openFist(body, side, prop, recipe, table, best, opts); if (o) { tries.push(o); best = o; } }
     const repairs = [];
     if (best !== first) { const s = best.settings; if (s.slide) repairs.push("I moved the hand " + Math.round(s.slide * 1000) + " mm down the handle"); if (s.roll) repairs.push("I turned the prop " + s.roll + " degrees about its handle"); }
     return Object.assign({}, best, { repairs, tries: tries.length, misses: misses(body, side, best, recipe, opts), notes: notes(best, recipe, table) });
