@@ -108,6 +108,19 @@
       const spread = nz(cross(n, u)), sp = dot(spread, toThumb) >= 0 ? n : mulv(n, -1);
       out.fingers[f] = { bones: ch[f].slice(), joints: ch[f].slice(), flex: [lean, lean, lean], spread: sp, tilt };
     }
+    // ---- the palm's two bones (a skeleton that has them: MeshTailor's ring_metacarpal and pinky_metacarpal, the parents
+    //      of the ring and little fingers' first bones). Each folds toward the palm's side about its own axis across the
+    //      palm; the little finger's also turns on its own length, its palm side toward the thumb (the cup: the palm's
+    //      edge comes round to meet the thumb). Measured in the prototype: little 25 + 12, ring 12 degrees bring the
+    //      thumb's pad from 23 to 7 mm of the little fingertip.
+    out.palm = {};
+    for (const f of ["ring", "pinky"]) {
+      const m = skel.parent[ch[f][0]]; if (m < 0 || m === rep.hand || BRK === "nocup") continue;
+      const piv = hd(m), u = nz(sub(hd(ch[f][0]), piv));
+      let ax = nz(cross(u, n)); if (dot(sub(turn(u, ax, 10), u), n) < 0) ax = mulv(ax, -1);
+      let roll = u; const toThumb = perp(sub(tb[0], piv), u); if (dot(sub(turn(n, u, 10), n), toThumb) < 0) roll = mulv(u, -1);
+      out.palm[f] = { bone: m, flex: ax, roll };
+    }
     return out;
   }
 
@@ -122,6 +135,12 @@
     const mat = (a, deg) => { const c = Math.cos(deg * DEG), s = Math.sin(deg * DEG), t = 1 - c, [x, y, z] = nz(a);
       return [t * x * x + c, t * x * y + s * z, t * x * z - s * y, 0, t * x * y - s * z, t * y * y + c, t * y * z + s * x, 0, t * x * z + s * y, t * y * z - s * x, t * z * z + c, 0, 0, 0, 0, 1]; };
     const mm = (A, B) => { const o = new Array(16).fill(0); for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) { let v = 0; for (let q = 0; q < 4; q++) v += A[q * 4 + i] * B[k * 4 + q]; o[k * 4 + i] = v; } return o; };
+    // the palm's cup (0 to 1): the little finger's palm bone folds CUP.pinky and turns CUP.pinkyRoll, the ring finger's
+    // folds CUP.ring, each in degrees at a full cup
+    for (const f of ["ring", "pinky"]) { const Pb = frames.palm && frames.palm[f]; if (!Pb) continue; const c = +bends.cup || 0;
+      let m = c ? mat(toLocal(W[Pb.bone], Pb.flex), CUP[f] * c) : null;
+      if (c && f === "pinky") m = mm(m, mat(toLocal(W[Pb.bone], Pb.roll), CUP.pinkyRoll * c));
+      if (m) out.set(Pb.bone, m); else out.delete(Pb.bone); }
     for (const f in bends) {
       const F = frames.fingers[f], b = bends[f]; if (!F) continue;
       if (f === "thumb") {
@@ -140,7 +159,8 @@
     return out;
   }
 
-  const api = { handFrames, turnsFor, flatSide, TILT };
+  const CUP = { ring: 12, pinky: 25, pinkyRoll: 12 };
+  const api = { handFrames, turnsFor, flatSide, TILT, CUP };
   if (isNode) module.exports = api;
   if (root) root.HandFrames = api;
 })(typeof window !== "undefined" ? window : typeof globalThis !== "undefined" ? globalThis : this);

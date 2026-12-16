@@ -63,6 +63,15 @@ Each sheet opens with what to judge and what is a placeholder. The skin may stil
 | Why it waits | It adds bones to the shared 121-bone skeleton. That touches the figures' bodies, MeshTailor and MeshBarber. |
 | When | Only if the skin check or the owner's sheets show collapse after stage 4. |
 
+**Done 16 Dec (the owner's yes, 16 Dec).** Measured first: the half-turn helper bones gave no gain (a fist's squashed skin
+went from 200 to 217 triangles; the thumb's web is natural), so they were left out. The two palm bones were built:
+`ring_metacarpal` and `pinky_metacarpal` on each hand, in MeshTailor's skeleton (now 125 bones, the four new ones last
+so no other bone's number changes; MeshTailor PR 22) and on the game's bodies. In MeshGrip the cup control turns them
+(hand_frames.js: little 25 + 12 roll, ring 12 degrees at a full cup); the skin is read from the body's own skin (the
+one with the most bones). With the cup, the base's two limits widened inside the measured arcs (flexion to 30, opening
+to 60) and "across" reaching on to 1.2, the thumb's pad meets the little fingertip (test/reach_checks.js on
+test/data/boy_palm.glb: the boy brought up to date by MeshTailor's tools/fix_knuckles.js).
+
 ## Stage 6: grips come back
 
 | What | Detail |

@@ -25,7 +25,9 @@
     const json = g.json, skins = json.skins || [];
     if (!skins.length) return null;
     const { parent: nodeParent, world } = G.nodeWorlds(json);
-    const sk = skins[0], jn = sk.joints, J = jn.length, ibmAll = sk.inverseBindMatrices !== undefined ? g.accessor(sk.inverseBindMatrices) : null;
+    // the skin with the most joints (a body brought up to date by MeshTailor carries its new bones, the palm's, at the
+    // end of the body's own list; the clothes keep the first ones in the same order)
+    const sk = BRK === "firstskin" ? skins[0] : skins.reduce((a, s) => (s.joints.length > a.joints.length ? s : a), skins[0]), jn = sk.joints, J = jn.length, ibmAll = sk.inverseBindMatrices !== undefined ? g.accessor(sk.inverseBindMatrices) : null;
     const index = new Map(); jn.forEach((n, i) => index.set(n, i));
     const names = jn.map(n => (json.nodes[n].name || "") + ""), parent = new Int32Array(J), worldM = [], ibm = [], bind = [];
     for (let i = 0; i < J; i++) {
