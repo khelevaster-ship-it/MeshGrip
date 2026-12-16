@@ -223,3 +223,14 @@ Also found:
     again pulled toward the knuckle stays round the other way: on a plain handle the thumb goes the right way even
     without the rule, so this is what proves it). The grip checks take about two to three minutes; their budget is now
     three and a half.
+
+25. **The fist along the knuckle creases (the owner's cylinder photos and sword try 4, 16 Dec).** On the new hands
+    (stages 1 to 5) the old fist seat left the first finger bones 6 to 18 mm off the handle. Laying the handle at the
+    measured ContactPose slants (25 to 39 degrees from the knuckles' line), or on the diagonal of the owner's photos,
+    made it worse: the index finger's first bone swept through the handle as it curled (13 mm deep at 70 degrees), or
+    the ring and little fingers' first bones stayed 8 to 18 mm off. Along the knuckles' line, 12 mm toward the wrist (the
+    palm's creases), every finger bone reached the handle (within 0.5 mm) with nothing deeper than 2 mm in it. The thumb
+    could not reach over the index finger cleanly there (22 mm off at best) but rests on the middle finger's middle
+    bone, as in the owner's thin-tube photo. Built as `fist_core.js` with `test/fist_checks.js` (17 checks, 6 breaks);
+    source `grips/reference/owner_cylinder_grips.md`. Not yet on the page: the page still holds props with
+    `grip_core.js`; it moves to the new hands (`hand_frames.js`, `hand_model.js`, `fist_core.js`) in one step.

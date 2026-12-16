@@ -1,0 +1,59 @@
+// A fist on a handle (fist_core.js, the owner's approved sword try 4): the handle along the palm's knuckle creases,
+// every finger bone on the handle, the thumb over the middle finger's middle bone, the blade's edges along the forearm,
+// and the hard checks (no skin deep in the prop, no torn or turned skin). On the man and the boy with the palm bones
+// (test/data/tobb_palm.glb, test/data/boy_palm.glb: MeshTailor's tools/fix_knuckles.js) and the test sword.
+//   node test/fist_checks.js
+"use strict";
+const G = require("../glb_core.js"), H = require("../hand_core.js"), P = require("../pose_core.js"), HF = require("../hand_frames.js"), FC = require("../fist_core.js"), F = require("./fixtures.js"), { check, done } = require("./check.js");
+const rules = require("../skeleton_rules.json"), path = require("path");
+const BREAKS = {
+  squareseat: "the handle sits across the middle of the palm, not in the knuckle creases",
+  noclear: "the handle is not moved out of the open hand's palm before the fingers close",
+  nofit: "the fingers are not fitted to the handle (they stay in the opened fist)",
+  nothumbfit: "the thumb is not searched onto the fingers (it stays where the fist put it)",
+  thumbindex: "the thumb aims at the index finger, not the middle finger's middle bone",
+  edgeroll: "the blade is turned a quarter round its handle: its edges do not run along the forearm",
+};
+module.exports = { BREAKS };
+if (require.main !== module) return;
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = a => Math.hypot(a[0], a[1], a[2]);
+const nz = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, perp = (v, d) => sub(v, d.map(x => x * dot(v, d)));
+function readProp(file) {
+  const g = G.parse(F.read(file)), W = G.nodeWorlds(g.json).world, pts = [], tri = [], handle = [];
+  g.json.nodes.forEach((n, ni) => { if (n.mesh === undefined) return; const isH = /handle/i.test(n.name || "");
+    for (const p of g.json.meshes[n.mesh].primitives) { const A = g.accessor(p.attributes.POSITION), base = pts.length, M = W[ni];
+      for (let i = 0; i < A.length; i += 3) { const x = A[i], y = A[i + 1], z = A[i + 2]; if (isH) handle.push(pts.length); pts.push([M[0] * x + M[4] * y + M[8] * z + M[12], M[1] * x + M[5] * y + M[9] * z + M[13], M[2] * x + M[6] * y + M[10] * z + M[14]]); }
+      for (const i of g.raw(p.indices)) tri.push(base + i); } });
+  const tris = []; for (const i of tri) tris.push(...pts[i]); return { P: pts, tris, handle };
+}
+const sword = readProp(path.join(F.DATA, "test_sword.glb")), mm = x => (x * 1000).toFixed(1);
+for (const [who, file] of [["man", "tobb_palm.glb"], ["boy", "boy_palm.glb"]]) {
+  const body = H.readBody(F.read(path.join(F.DATA, file)), rules), side = "r", t0 = Date.now(), r = FC.hold(body, side, sword), s = (Date.now() - t0) / 1000, L = r.seat.handLength, k = L / 0.0904;
+  check(who + ": one hold takes under 90 s", s < 90, s.toFixed(1) + " s");
+  // the seat: along the knuckles' line, in the creases (12 mm toward the wrist on the man, scaled by hand length)
+  const [ik, pk] = r.seat.knuckles, kl = nz(sub(ik, pk)), ang = Math.acos(Math.min(1, Math.abs(dot(nz(r.seat.dir), kl)))) * 180 / Math.PI;
+  const back = -dot(sub(r.seat.centre, ik.map((x, i) => (x + pk[i]) / 2)), r.seat.f0);
+  check(who + ": the handle lies along the knuckles' line", ang < 3, ang.toFixed(1) + " deg");
+  check(who + ": the handle lies in the palm's creases, 8 to 16 mm (man's size) toward the wrist from the knuckles", back > 0.008 * k && back < 0.016 * k, mm(back) + " mm");
+  // the hard checks
+  const ms = FC.measure(body, side, r.turns, r.tris);
+  check(who + ": no hand skin deeper than 2.5 mm (man's size) in the prop", ms.deepest <= 0.0025 * k, ms.inside + " points in, deepest " + mm(ms.deepest) + " mm");
+  check(who + ": no hand skin stretched past 3 times", ms.stretch < 3, ms.stretch.toFixed(2) + " x");
+  check(who + ": at most 8 hand triangles turned over", ms.turned <= 8, ms.turned + "");
+  // the blade's edges along the forearm
+  const M = r.M, e = nz([0, 1, 2].map(i => M[i] * r.seat.edge[0] + M[4 + i] * r.seat.edge[1] + M[8 + i] * r.seat.edge[2])), fa = nz(perp(r.seat.forearm, nz(r.seat.dir)));
+  check(who + ": the blade's edges run along the forearm", Math.abs(dot(e, fa)) > 0.95, Math.abs(dot(e, fa)).toFixed(2));
+  // the fingers on the handle: the man (an adult's handle) every bone; the boy (the same sword, thick for his hand: it
+  // opens his fist) every middle and end bone, the first bones within 7 mm of his size
+  const gaps = Object.entries(r.gaps).map(([f, g]) => f + " " + (g ? g.map(mm).join("/") : "none")).join(", ");
+  const ok = who === "man" ? Object.values(r.gaps).every(g => g && g.every(x => x <= 0.0015)) : Object.values(r.gaps).every(g => g && g[1] <= 0.0015 && g[2] <= 0.0015 && g[0] <= 0.007);
+  check(who + (who === "man" ? ": every finger bone touches the handle (within 1.5 mm)" : ": the middle and end bones touch the handle, the first bones within 7 mm"), ok, gaps);
+  // the thumb: its tip nearer the middle finger's middle bone than the index finger's, over the fingers (man)
+  if (who === "man") {
+    const W = body.skel.world, inv = W.map(x => G.invert(x)), Wp = H.poseWorlds(body.skel, P.turnsArray(body.skel, r.turns)), ch = body.hands[side].chains, fr = HF.handFrames(body, side);
+    const j = ch.thumb[2], St = G.mul(Wp[j], inv[j]), T3 = fr.fingers.thumb.tip, tip = [0, 1, 2].map(i => St[i] * T3[0] + St[4 + i] * T3[1] + St[8 + i] * T3[2] + St[12 + i]);
+    const midOf = f => [0, 1, 2].map(i => (Wp[ch[f][1]][12 + i] + Wp[ch[f][2]][12 + i]) / 2), dM = len(sub(tip, midOf("middle"))), dI = len(sub(tip, midOf("index")));
+    check("man: the thumb's tip rests over the middle finger's middle bone (nearer it than the index finger's, within 25 mm)", dM < dI && dM < 0.025, "middle " + mm(dM) + " mm, index " + mm(dI) + " mm");
+  }
+}
+done();
