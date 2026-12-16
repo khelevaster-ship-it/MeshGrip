@@ -88,8 +88,12 @@
     // the base's abduction: square to its flexion axis and to the bone, signed so that a positive turn lifts the thumb
     // out of the palm's plane toward the palm's side
     const u0 = nz(sub(tb[1], tb[0]));
-    let abd = nz(cross(flexAxes[0], u0)); if (dot(cross(abd, u0), n) < 0) abd = mulv(abd, -1);
-    out.fingers.thumb = { bones: ch.thumb.slice(), joints: ch.thumb.slice(), flex: flexAxes, abduct: abd, pad, nailFlatness: flat ? flat.ratio : null, tip: ttip };
+    let abd = nz(cross(flexAxes[0], u0)); if ((dot(cross(abd, u0), n) < 0) !== (BRK === "abdback")) abd = mulv(abd, -1);
+    // the base's turn on its own length (pronation): never set on its own, only coupled to the other two (hand_model);
+    // signed so that a positive turn rolls the pad toward the fingertips (the middle finger's tip)
+    let roll = u0; { const mtip = rep.tips.middle ? rep.tips.middle.at : hd(ch.middle[2]), toM = perp(sub(mtip, tb[2]), u0), p0 = perp(pad, u0);
+      if (dot(turn(p0, u0, 10), toM) < dot(p0, toM)) roll = mulv(u0, -1); }
+    out.fingers.thumb = { bones: ch.thumb.slice(), joints: ch.thumb.slice(), flex: flexAxes, abduct: abd, roll, pad, nailFlatness: flat ? flat.ratio : null, tip: ttip };
 
     // ---- the four fingers: one flat plane each, leaning toward the thumb's side
     for (const f of ["index", "middle", "ring", "pinky"]) {
@@ -108,7 +112,8 @@
   }
 
   // Local turns (4 x 4, column-major, relative to rest) that bend a hand by angles in degrees:
-  //   { thumb: [baseFlex, baseAbduct, mcp, ip], index: [mcp, pip, dip, spread], ... }
+  //   { thumb: [baseFlex, baseAbduct, mcp, ip, roll], index: [mcp, pip, dip, spread], ... } (roll: the base's turn on its
+  // own length, which only hand_model sets, coupled to the other two)
   // The axes are fixed in each bone (they move with the bones above them), so the turns are given in each joint's own frame.
   function turnsFor(body, frames, bends, into) {
     const out = into || new Map(), W = body.skel.world;
@@ -123,6 +128,7 @@
         const j0 = F.joints[0]; let m = null;
         if (b[0]) m = mat(toLocal(W[j0], F.flex[0]), b[0]);
         if (b[1]) { const A = mat(toLocal(W[j0], F.abduct), b[1]); m = m ? mm(m, A) : A; }
+        if (b[4]) { const Rl = mat(toLocal(W[j0], F.roll), b[4]); m = m ? mm(m, Rl) : Rl; }
         if (m) out.set(j0, m); else out.delete(j0);
         for (const k of [1, 2]) { const j = F.joints[k]; if (b[k + 1]) out.set(j, mat(toLocal(W[j], F.flex[k]), b[k + 1])); else out.delete(j); }
       } else {
