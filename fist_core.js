@@ -44,7 +44,7 @@
     // index knuckle; the thumb's tip under the top, behind the grip's front and out past its far side; the index
     // finger's last bone this far in front of the trigger's face, or (along the frame) above the grip's top, ahead of its
     // front and out past the frame's near side
-    pistolTop: 10 / 90.4, pistolSlant: -30, pistolBack: 0, pistolThumb: [10, 5, 8], pistolPad: 7, pistolFrame: [6, 30, 8],
+    pistolTop: 10 / 90.4, pistolSlant: -30, pistolBack: 0, pistolWeb: 1, pistolWebAt: [0, 0.4, 0, 0.4], pistolThumb: [10, 5, 8], pistolPad: 7, pistolFrame: [6, 30, 8], pistolFrameSide: 9,
   };
   if (typeof process !== "undefined" && process.env && process.env.PK) Object.assign(K, JSON.parse(process.env.PK));
   // how far a handle is along from thin to thick, 0 to 1
@@ -118,7 +118,19 @@
   // the placement: prop frame -> hand. The handle's line along the knuckles' line (index end toward the working end),
   // in the creases; the working end's edges along the forearm; then out along the palm's normal until the open hand's
   // palm is clear of it
+  // a pistol's grip set in the web between the thumb and the index finger (as shooters' "high grip"): the grip's back
+  // at its top in the web, its line down across the palm to the heel under the little finger, the muzzle forward
+  function placeWeb(h, pf, out, po) {
+    const W = h.skinAt({}).Wp, jp = j => W[j].slice(12, 15), web = add(sc(add(jp(h.ch.thumb[1]), jp(h.ch.index[0])), 0.5), sc(h.f0, K.pistolWebAt[0] * h.L)), heel = add(h.wr, sc(sub(h.pk, h.wr), K.pistolWebAt[1]));
+    const dir = nz(perp(sub(web, heel), h.n)), fperp = nz(perp(h.forearm, dir)), t1 = fperp, t2 = cross(dir, t1);
+    const b0 = po.up, b1 = po.fwd, b2 = cross(b0, b1), mid = add(pf.c, sc(pf.d, (pf.lo + pf.hi) / 2)), midUp = dot(sub(mid, po.c), po.up);
+    const centre = add(sub(sub(web, sc(dir, po.top - midUp - (K.pistolWebAt[3] || 0) * h.L)), sc(t1, po.back)), sc(h.n, out + K.pistolWebAt[2] * h.L));
+    const R = [0, 1, 2].map(r => [dir[r] * b0[0] + t1[r] * b1[0] + t2[r] * b2[0], dir[r] * b0[1] + t1[r] * b1[1] + t2[r] * b2[1], dir[r] * b0[2] + t1[r] * b1[2] + t2[r] * b2[2]]);
+    const tr = sub(centre, [0, 1, 2].map(r => R[r][0] * mid[0] + R[r][1] * mid[1] + R[r][2] * mid[2]));
+    return { M: [R[0][0], R[1][0], R[2][0], 0, R[0][1], R[1][1], R[2][1], 0, R[0][2], R[1][2], R[2][2], 0, tr[0], tr[1], tr[2], 1], centre, dir };
+  }
   function placeM(h, pf, out, po) {
+    if (po && K.pistolWeb) return placeWeb(h, pf, out, po);
     const sl = po ? K.pistolSlant * Math.PI / 180 : BRK === "noslant" ? 0 : K.slant * thickness(pf.thick) * Math.PI / 180, dir = sl ? nz(add(sc(h.a, Math.cos(sl)), sc(h.f0, Math.sin(sl)))) : h.a, L = h.L, crease = BRK === "squareseat" ? 0.5 : K.crease;
     const centre = add(add(add(sc(add(h.ik, h.pk), 0.5), sc(h.f0, -crease * L + (po ? K.pistolBack * L : 0))), sc(h.n, (K.out * L) + out)), sc(dir, po ? po.along : K.along * L));
     const fperp = nz(perp(h.forearm, dir)), t1 = BRK === "edgeroll" ? cross(dir, fperp) : fperp, t2 = cross(dir, t1);
@@ -200,7 +212,8 @@
     // the grip's top this far toward the little finger from the index knuckle (the index finger above it, on the frame)
     const along = len(sub(h.ik, h.pk)) / 2 - K.pistolTop * h.L - span / 2;
     let front = -1e9; for (const p of hp) { const q = sub(p, pf.c); if (dot(q, up) > top - 0.03) front = Math.max(front, dot(q, fwd)); }
-    return { flip, fwd, up, along, half, span, top, front, c: pf.c, side, rest };
+    let back = 1e9; for (const p of hp) { const q = sub(p, pf.c); if (dot(q, up) > top - 0.03) back = Math.min(back, dot(q, fwd)); }
+    return { flip, fwd, up, along, half, span, top, front, back, c: pf.c, side, rest };
   }
   // the placed grip's frame in the world: up the grip (to the slide), forward (the muzzle), out (the grip's far side)
   const pistolWorld = (h, pl, po) => { const M = pl.M, v = x => nz([0, 1, 2].map(r => M[r] * x[0] + M[4 + r] * x[1] + M[8 + r] * x[2])), p = x => [0, 1, 2].map(r => M[r] * x[0] + M[4 + r] * x[1] + M[8 + r] * x[2] + M[12 + r]);
@@ -224,6 +237,11 @@
     const padOf = Af => { const { at } = h.skinAt(Af); return { at, pad: end.reduce((a, q) => add(a, at(q.v)), [0, 0, 0]).map(x => x / (end.length || 1)) }; };
     const clean = at => { for (const q of list) { const p = at(q.v); if (S.inside(p) && S.dist(p) > press) return false; } return true; };
     const tryA = ang => { const Af = Object.assign({}, A, { index: ang }), r = padOf(Af); return { ang, d: len(sub(r.pad, target)), at: r.at }; };
+    if (!trigger) {  // along the frame: the finger nearly straight, its two outer bones lying on the side of the frame
+      const gapOf = at => { const g = [1e9, 1e9]; for (const q of list) { if (q.s < 1) continue; const p = at(q.v), d = S.inside(p) ? 0 : S.dist(p); if (d < g[q.s - 1]) g[q.s - 1] = d; } return g[0] + g[1]; };
+      let bestF = null; for (let a = 0; a <= 40; a += 4) for (let b = 0; b <= 30; b += 5) for (let sp = -L.spread; sp <= L.spread; sp += 3) { const Af = Object.assign({}, A, { index: [a, b, b * 0.5, sp] }), { at } = h.skinAt(Af); if (!clean(at)) continue; const mid0 = w.at(0, 0, o); if (list.some(q => q.s >= 1 && dot(sub(at(q.v), mid0), h.n) > -K.pistolFrameSide * k / 1000)) continue; const c = gapOf(at) + 0.0002 * (a + b) / 10; if (!bestF || c < bestF.c) bestF = { c, ang: Af.index }; }
+      if (bestF) A.index = bestF.ang; return { target: null, trigger: null, off: bestF ? bestF.c : null, frame: true };
+    }
     const cand = []; for (let a = 0; a <= L.mcp[1]; a += 10) for (let b = 0; b <= L.pip[1]; b += 10) for (const s2 of [0.3, 0.6, 0.9]) for (const sp of [-10, 0, 10]) cand.push(tryA([a, b, Math.min(L.dip[1], b * s2), sp]));
     cand.sort((x, y) => x.d - y.d); let best = null; for (const c of cand.slice(0, 400)) if (clean(c.at)) { best = c; break; }
     if (!best) return { target, trigger, off: null };
