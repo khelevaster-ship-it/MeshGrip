@@ -237,3 +237,6 @@ Also found:
     ranking thumb poses and searching the fingers every 8 degrees, then every 4 round the best: the same grip, 29 s to
     4 s in node). Other grips, and figures without the palm bones (the built-in test model), keep `grip_core.js` until
     each grip is redone on the new hands and approved (the hammer next). Page check: break fistpage.
+    Big props (17 Dec): the inside test bins the prop's faces by where they lie across each ray (5 mm cells) and the
+    nearest-face search bins them into 10 mm cubes, searching only cubes nearer than the best face so far. Same grips;
+    a 12,000-face mallet 29 s to 8 s, the sword split into 8,192 faces 185 s to 10 s. Check in fist_checks, break nogrid.

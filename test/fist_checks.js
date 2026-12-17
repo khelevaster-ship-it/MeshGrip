@@ -13,6 +13,7 @@ const BREAKS = {
   nothumbfit: "the thumb is not searched onto the fingers (it stays where the fist put it)",
   thumbindex: "the thumb aims at the index finger, not the middle finger's middle bone",
   edgeroll: "the blade is turned a quarter round its handle: its edges do not run along the forearm",
+  nogrid: "every ray tests every face of the prop (no grid of faces by where they lie): a big prop takes minutes",
 };
 module.exports = { BREAKS };
 if (require.main !== module) return;
@@ -56,4 +57,12 @@ for (const [who, file] of [["man", "tobb_palm.glb"], ["boy", "boy_palm.glb"]]) {
     check("man: the thumb's tip rests over the middle finger's middle bone (nearer it than the index finger's, within 25 mm)", dM < dI && dM < 0.025, "middle " + mm(dM) + " mm, index " + mm(dI) + " mm");
   }
 }
+// a big prop (a scanned or generated one has tens of thousands of faces): the sword's faces split until it has over
+// 8,000, held as fast as a small one and in the same place
+{ const big = { P: sword.P, handle: sword.handle, tris: sword.tris.slice() };
+  const split = tr => { const o = []; for (let i = 0; i < tr.length; i += 9) { const a = tr.slice(i, i + 3), b = tr.slice(i + 3, i + 6), c = tr.slice(i + 6, i + 9), m = (p, q) => p.map((x, k) => (x + q[k]) / 2), ab = m(a, b), bc = m(b, c), ca = m(c, a); for (const t of [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]) o.push(...t[0], ...t[1], ...t[2]); } return o; };
+  while (big.tris.length / 9 < 8000) big.tris = split(big.tris);
+  const body = H.readBody(F.read(path.join(F.DATA, "tobb_palm.glb")), rules), t0 = Date.now(), r = FC.hold(body, "r", big), s = (Date.now() - t0) / 1000;
+  const r0 = FC.hold(body, "r", sword), dc = len(sub(r.seat.centre, r0.seat.centre));
+  check("a sword split into " + big.tris.length / 9 + " faces is held in under 15 s, in the same place (within 1 mm)", s < 15 && dc < 0.001, s.toFixed(1) + " s, " + mm(dc) + " mm apart"); }
 done();

@@ -38,8 +38,12 @@
     const T = [], TA = []; for (let i = 0; i < tris.length; i += 9) { const a = [tris[i], tris[i + 1], tris[i + 2]], b = [tris[i + 3], tris[i + 4], tris[i + 5]], c = [tris[i + 6], tris[i + 7], tris[i + 8]];
       const t = { a, b, c, e1: sub(b, a), e2: sub(c, a) }; TA.push(t); if (box && [0, 1, 2].some(r => Math.max(a[r], b[r], c[r]) < box[0][r] || Math.min(a[r], b[r], c[r]) > box[1][r])) continue; T.push(t); }
     const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const t of TA) for (const p of [t.a, t.b, t.c]) for (let r = 0; r < 3; r++) { lo[r] = Math.min(lo[r], p[r]); hi[r] = Math.max(hi[r], p[r]); }
-    const hits = (o, d) => { let n = 0; for (const t of TA) { const pv = cross(d, t.e2), det = dot(t.e1, pv); if (Math.abs(det) < 1e-14) continue; const tv = sub(o, t.a), u = dot(tv, pv) / det; if (u < 0 || u > 1) continue; const qv = cross(tv, t.e1), w = dot(d, qv) / det; if (w < 0 || u + w > 1) continue; if (dot(t.e2, qv) / det > 0) n++; } return n; };
-    const inside = p => { for (let r = 0; r < 3; r++) if (p[r] < lo[r] || p[r] > hi[r]) return false; const a = hits(p, D3[0]) & 1, b = hits(p, D3[1]) & 1; return a === b ? a === 1 : (hits(p, D3[2]) & 1) === 1; };
+    // each ray direction's faces binned by where they lie across it (5 mm cells): a ray meets only its own cell's faces
+    const grids = D3.map(d => { const u = nz(cross(d, Math.abs(d[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])), v = cross(d, u), cell = 0.005, g = new Map();
+      TA.forEach(t => { const pu = [t.a, t.b, t.c].map(p => dot(p, u)), pv = [t.a, t.b, t.c].map(p => dot(p, v)); for (let i = Math.floor(Math.min(...pu) / cell); i <= Math.floor(Math.max(...pu) / cell); i++) for (let j = Math.floor(Math.min(...pv) / cell); j <= Math.floor(Math.max(...pv) / cell); j++) { const k = i + "," + j; let l = g.get(k); if (!l) g.set(k, l = []); l.push(t); } });
+      return { d, u, v, cell, g }; });
+    const hits = (o, gi) => { const G_ = grids[gi], d = G_.d, l = BRK === "nogrid" ? TA : G_.g.get(Math.floor(dot(o, G_.u) / G_.cell) + "," + Math.floor(dot(o, G_.v) / G_.cell)); if (!l) return 0; let n = 0; for (const t of l) { const pv = cross(d, t.e2), det = dot(t.e1, pv); if (Math.abs(det) < 1e-14) continue; const tv = sub(o, t.a), uu = dot(tv, pv) / det; if (uu < 0 || uu > 1) continue; const qv = cross(tv, t.e1), w = dot(d, qv) / det; if (w < 0 || uu + w > 1) continue; if (dot(t.e2, qv) / det > 0) n++; } return n; };
+    const inside = p => { for (let r = 0; r < 3; r++) if (p[r] < lo[r] || p[r] > hi[r]) return false; const a = hits(p, 0) & 1, b = hits(p, 1) & 1; return a === b ? a === 1 : (hits(p, 2) & 1) === 1; };
     const triDist = (p, t) => { const ap = sub(p, t.a), d1 = dot(t.e1, ap), d2 = dot(t.e2, ap); if (d1 <= 0 && d2 <= 0) return len(ap);
       const bp = sub(p, t.b), d3 = dot(t.e1, bp), d4 = dot(t.e2, bp); if (d3 >= 0 && d4 <= d3) return len(bp);
       const cp = sub(p, t.c), d5 = dot(t.e1, cp), d6 = dot(t.e2, cp); if (d6 >= 0 && d5 <= d6) return len(cp);
@@ -47,7 +51,14 @@
       const vb = d5 * d2 - d1 * d6; if (vb <= 0 && d2 >= 0 && d6 <= 0) return len(sub(p, add(t.a, sc(t.e2, d2 / (d2 - d6)))));
       const va = d3 * d6 - d5 * d4; if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const w = (d4 - d3) / ((d4 - d3) + (d5 - d6)); return len(sub(p, add(t.b, sc(sub(t.c, t.b), w)))); }
       const den = 1 / (va + vb + vc), v = vb * den, w = vc * den; return len(sub(p, add(t.a, add(sc(t.e1, v), sc(t.e2, w))))); };
-    const dist = p => { let b = 1e9; for (const t of T) { const d = triDist(p, t); if (d < b) b = d; } return b; };
+    // the nearest face: faces binned into 10 mm cubes, each with its box; the cubes whose box is nearer than the best
+    // face found so far are the only ones searched (the nearest box's faces first)
+    const C3 = 0.01, cubeMap = new Map(); T.forEach((t, n) => { t.n = n; const c = [0, 1, 2].map(r => Math.floor((t.a[r] + t.b[r] + t.c[r]) / 3 / C3)), key = c.join(","); let q = cubeMap.get(key); if (!q) cubeMap.set(key, q = { lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9], f: [] }); q.f.push(t); for (const p of [t.a, t.b, t.c]) for (let r = 0; r < 3; r++) { q.lo[r] = Math.min(q.lo[r], p[r]); q.hi[r] = Math.max(q.hi[r], p[r]); } });
+    const cubes = [...cubeMap.values()], boxD = (p, q) => { let s = 0; for (let r = 0; r < 3; r++) { const e = p[r] < q.lo[r] ? q.lo[r] - p[r] : p[r] > q.hi[r] ? p[r] - q.hi[r] : 0; s += e * e; } return Math.sqrt(s); }, bd = new Float64Array(cubes.length);
+    const dist = p => { if (BRK === "nogrid") { let b = 1e9; for (const t of T) { const d = triDist(p, t); if (d < b) b = d; } return b; }
+      let k0 = -1, m0 = 1e9; for (let k = 0; k < cubes.length; k++) { bd[k] = boxD(p, cubes[k]); if (bd[k] < m0) { m0 = bd[k]; k0 = k; } } if (k0 < 0) return 1e9;
+      let b = 1e9; for (const t of cubes[k0].f) { const d = triDist(p, t); if (d < b) b = d; }
+      for (let k = 0; k < cubes.length; k++) { if (k === k0 || bd[k] >= b) continue; for (const t of cubes[k].f) { const d = triDist(p, t); if (d < b) b = d; } } return b; };
     return { inside, dist };
   }
 
