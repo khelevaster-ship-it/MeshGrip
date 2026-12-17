@@ -240,3 +240,8 @@ Also found:
     Big props (17 Dec): the inside test bins the prop's faces by where they lie across each ray (5 mm cells) and the
     nearest-face search bins them into 10 mm cubes, searching only cubes nearer than the best face so far. Same grips;
     a 12,000-face mallet 29 s to 8 s, the sword split into 8,192 faces 185 s to 10 s. Check in fist_checks, break nogrid.
+    Thick handles (17 Dec, the owner's hammer try 3, approved 17:13 UTC): the thumb's target blends from over the
+    middle finger (32 mm, the sword) to a wrap round the handle (60 mm, ContactPose's water bottle), the handle slants up
+    to 15 degrees across the palm, and the thumb is eased to bring its outer bones onto the handle without tearing its
+    web. Sword unchanged; real mallet: thumb 12.7 mm off its wrap, index first bone 3.2 mm, stretch 2.94. Source note
+    grips/reference/contactpose_thick.md. Checks on generated 58 and 45 mm handles; breaks noblend, noslant, nohug, nostretch.

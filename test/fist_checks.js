@@ -14,6 +14,10 @@ const BREAKS = {
   thumbindex: "the thumb aims at the index finger, not the middle finger's middle bone",
   edgeroll: "the blade is turned a quarter round its handle: its edges do not run along the forearm",
   nogrid: "every ray tests every face of the prop (no grid of faces by where they lie): a big prop takes minutes",
+  noblend: "the thumb aims over the middle finger on every handle, however thick (it cannot reach that far round a thick one)",
+  noslant: "a thick handle lies square along the knuckles, not slanted across the palm",
+  nohug: "the thumb's outer bones are not eased onto the handle (the ring of thumb and index finger round the top stays open)",
+  nostretch: "the thumb may open so far that the web at its base stretches past the limit",
 };
 module.exports = { BREAKS };
 if (require.main !== module) return;
@@ -65,4 +69,29 @@ for (const [who, file] of [["man", "tobb_palm.glb"], ["boy", "boy_palm.glb"]]) {
   const body = H.readBody(F.read(path.join(F.DATA, "tobb_palm.glb")), rules), t0 = Date.now(), r = FC.hold(body, "r", big), s = (Date.now() - t0) / 1000;
   const r0 = FC.hold(body, "r", sword), dc = len(sub(r.seat.centre, r0.seat.centre));
   check("a sword split into " + big.tris.length / 9 + " faces is held in under 15 s, in the same place (within 1 mm)", s < 15 && dc < 0.001, s.toFixed(1) + " s, " + mm(dc) + " mm apart"); }
+// thick handles (the owner's hammer try 3, approved 17 Dec 2026; grips/reference/contactpose_thick.md): a round handle
+// with a head, 58 mm thick (the owner's mallet) and 45 mm (between that and the sword's 32 mm). The thicker the handle,
+// the more it slants across the palm and the further the thumb wraps round it instead of over the middle finger.
+function mallet(rad) {
+  const P = [], tris = [], handle = [], N = 32, rings = [], T = (a, b, c) => tris.push(...P[a], ...P[b], ...P[c]);
+  for (let i = 0; i <= 50; i++) { const x = -0.15 + 0.005 * i, ring = []; for (let k = 0; k < N; k++) { const a = 2 * Math.PI * k / N; if (Math.abs(x) <= 0.06 + 1e-9) handle.push(P.length); ring.push(P.length); P.push([x, rad * Math.cos(a), rad * Math.sin(a)]); } rings.push(ring); }
+  for (let r = 0; r + 1 < rings.length; r++) for (let k = 0; k < N; k++) { const a = rings[r][k], b = rings[r][(k + 1) % N], c = rings[r + 1][(k + 1) % N], d = rings[r + 1][k]; T(a, b, c); T(a, c, d); }
+  const c0 = P.length; P.push([-0.15, 0, 0]); for (let k = 0; k < N; k++) T(c0, rings[0][(k + 1) % N], rings[0][k]);
+  const b = P.length; for (const x of [0.1, 0.18]) for (const y of [-0.09, 0.09]) for (const z of [-0.04, 0.04]) P.push([x, y, z]);  // the head, long across the handle
+  const q = (i, j, k, l) => { T(b + i, b + j, b + k); T(b + i, b + k, b + l); }; q(0, 1, 3, 2); q(4, 6, 7, 5); q(0, 4, 5, 1); q(2, 3, 7, 6); q(0, 2, 6, 4); q(1, 5, 7, 3);
+  return { P, tris, handle };
+}
+{ const body = H.readBody(F.read(path.join(F.DATA, "tobb_palm.glb")), rules), t0 = Date.now(), r = FC.hold(body, "r", mallet(0.029)), s = (Date.now() - t0) / 1000;
+  check("58 mm handle: one hold takes under 20 s", s < 20, s.toFixed(1) + " s");
+  const [ik, pk] = r.seat.knuckles, kl = nz(sub(ik, pk)), ang = Math.acos(Math.min(1, Math.abs(dot(nz(r.seat.dir), kl)))) * 180 / Math.PI;
+  check("58 mm handle: it slants 10 to 18 degrees across the palm from the knuckles' line", ang > 10 && ang < 18, ang.toFixed(1) + " deg");
+  check("58 mm handle: the thumb reaches its wrap round the handle (within 20 mm)", r.thumbOff !== null && r.thumbOff < 0.02, r.thumbOff === null ? "no thumb pose" : mm(r.thumbOff) + " mm");
+  const ms = FC.measure(body, "r", r.turns, r.tris);
+  check("58 mm handle: no hand skin deeper than 2.5 mm in the prop", ms.deepest <= 0.0025, ms.inside + " points in, deepest " + mm(ms.deepest) + " mm");
+  check("58 mm handle: no hand skin stretched past 2.95 times", ms.stretch <= 2.95, ms.stretch.toFixed(2) + " x");
+  check("58 mm handle: at most 8 hand triangles turned over", ms.turned <= 8, ms.turned + "");
+  const gaps = Object.entries(r.gaps).map(([f, g]) => f + " " + (g ? g.map(mm).join("/") : "none")).join(", ");
+  check("58 mm handle: every finger's middle and end bones touch it (within 1.5 mm), the first bones within 6 mm", Object.values(r.gaps).every(g => g && g[1] <= 0.0015 && g[2] <= 0.0015 && g[0] <= 0.006), gaps); }
+{ const body = H.readBody(F.read(path.join(F.DATA, "tobb_palm.glb")), rules), r = FC.hold(body, "r", mallet(0.0225));
+  check("45 mm handle: the thumb's two outer bones lie on the handle (within 4 mm), closing the ring round the top", r.thumbGaps[0] <= 0.004 && r.thumbGaps[1] <= 0.004, r.thumbGaps.map(mm).join(" / ") + " mm"); }
 done();

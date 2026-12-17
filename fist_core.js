@@ -4,7 +4,7 @@
 // own photos of his hand round two cylinders (grips/reference/owner_cylinder_grips.md): the fingers stack with no gaps,
 // each wraps fully, the handle runs in the creases where the fingers meet the palm, the thumb lies over the middle bones.
 // Pure numbers: no three.js.
-//   hold(body, side, prop, opts) -> { M, tris, angles, turns, pose (the page's: turns, stops, fit.touch), thick, seat, gaps, thumbOff, ms }
+//   hold(body, side, prop, opts) -> { M, tris, angles, turns, pose (the page's: turns, stops, fit.touch), thick, seat, gaps, thumbOff, thumbGaps, ms }
 //   ready(body, side) -> true for the new hands (the palm's two bones on that side)
 //     prop: { P (Float32Array or [[x,y,z]], the prop's own points), tris (flat corners, 9 a face, same frame),
 //             handle (point indices of its Handle piece) }
@@ -29,7 +29,20 @@
     press: 2 / 90.4,     // skin may press this deep into the handle (finger pads flatten on a tight grip)
     thumbOut: 9 / 90.4,  // the thumb's tip aims this far out from the middle finger's middle bone, over the fingers
     fist: 0.9, cup: 0.3, // the closed fist the hand opens from (hand_model's curl and palm cup)
+    // thicker handles (the owner's hammer try 3, approved 17 Dec 17:13 UTC): between the approved sword's handle and a
+    // 60 mm one the grip moves, in step with the thickness, toward how measured hands hold a 60 mm bottle (ContactPose,
+    // 90 grasps, grips/reference/contactpose_thick.md): the thumb wraps round the handle above the index finger instead
+    // of reaching over the fingers, and the handle lies slanted across the palm
+    thin: 0.032, thick: 0.060,  // handle thickness (m): the approved sword's; ContactPose's water bottle (median 60 mm)
+    wrapTurn: -140,      // the thumb tip's place round the handle, degrees from the palm side, against the fingers' way
+    wrapAlong: 25 / 84,  // ... and this far past the middle knuckle toward the index finger (ContactPose hand length 84 mm)
+    wrapOut: 0.004,      // ... this far (m) off the handle's surface
+    slant: 15,           // the handle's slant across the palm at 60 mm, degrees (ContactPose bottle median 14.4)
+    thumbPress: 2 / 90.4, // the thumb's skin may press this deep, as the fingers' pads may
+    stretch: 2.95,       // no thumb pose may stretch any edge of the hand's skin more than this
   };
+  // how far a handle is along from thin to thick, 0 to 1
+  const thickness = t => Math.max(0, Math.min(1, ((t || 0) - K.thin) / (K.thick - K.thin)));
   const D3 = [nz([0.577, 0.577, 0.577]), nz([0.1, -0.7, 0.7]), nz([-0.8, 0.3, 0.52])];
 
   // the prop as faces, with an inside test (ray parity, two of three rays) and the distance to its surface
@@ -100,7 +113,7 @@
   // in the creases; the working end's edges along the forearm; then out along the palm's normal until the open hand's
   // palm is clear of it
   function placeM(h, pf, out) {
-    const dir = h.a, L = h.L, crease = BRK === "squareseat" ? 0.5 : K.crease;
+    const sl = BRK === "noslant" ? 0 : K.slant * thickness(pf.thick) * Math.PI / 180, dir = sl ? nz(add(sc(h.a, Math.cos(sl)), sc(h.f0, Math.sin(sl)))) : h.a, L = h.L, crease = BRK === "squareseat" ? 0.5 : K.crease;
     const centre = add(add(add(sc(add(h.ik, h.pk), 0.5), sc(h.f0, -crease * L)), sc(h.n, (K.out * L) + out)), sc(dir, K.along * L));
     const fperp = nz(perp(h.forearm, dir)), t1 = BRK === "edgeroll" ? cross(dir, fperp) : fperp, t2 = cross(dir, t1);
     const b0 = pf.d, b1 = nz(perp(pf.edge, b0)), b2 = cross(b0, b1), mid = add(pf.c, sc(pf.d, (pf.lo + pf.hi) / 2));
@@ -130,7 +143,13 @@
   // nearest pose with no thumb skin in the handle and none pressed into the fingers
   function thumbOver(body, h, S, A, line) {
     const base = h.skinAt(A), hp = j => [base.Wp[j][12], base.Wp[j][13], base.Wp[j][14]], F = BRK === "thumbindex" ? "index" : "middle";
-    const mid = sc(add(hp(h.ch[F][1]), hp(h.ch[F][2])), 0.5), rel = sub(mid, line.o), target = add(mid, sc(nz(perp(rel, line.d)), K.thumbOut * h.L));
+    const mid = sc(add(hp(h.ch[F][1]), hp(h.ch[F][2])), 0.5), rel = sub(mid, line.o), over = add(mid, sc(nz(perp(rel, line.d)), K.thumbOut * h.L));
+    // a thicker handle: the target moves toward the wrap round it (the palm side found from the middle knuckle; the
+    // fingers' way round from the index finger's middle bone; "along" toward the index finger)
+    const w = BRK === "noblend" ? 0 : thickness(line.thick); let target = over, wrap = false;
+    if (w > 0) { const o = line.o, d = line.d, m9 = sub(hp(h.ch.middle[0]), o), t9 = dot(m9, d), ref = nz(sub(m9, sc(d, t9))); let side = cross(d, ref); if (dot(sub(mid, o), side) < 0) side = sc(side, -1);
+      const sg = dot(sub(hp(h.ch.index[0]), o), d) - t9 > 0 ? 1 : -1, a = K.wrapTurn * Math.PI / 180, round = add(sc(ref, Math.cos(a)), sc(side, Math.sin(a)));
+      const wt = add(add(o, sc(d, t9 + sg * K.wrapAlong * h.L)), sc(round, line.thick / 2 + K.wrapOut)); target = add(sc(over, 1 - w), sc(wt, w)); wrap = true; }
     const fingerPts = []; for (const f of FING) for (const q of h.byG[f] || []) fingerPts.push({ p: base.at(q.v) });
     // the fingers' skin's outward normals (from the hand's faces)
     { const idx = new Map(); let k = 0; for (const f of FING) for (const q of h.byG[f] || []) idx.set(q.v, k++); const NN = fingerPts.map(() => [0, 0, 0]), T = h.m.T;
@@ -139,12 +158,21 @@
     const into = at => { let worst = 0; for (const q of h.byG.thumb || []) { const p = at(q.v); let bq = null, bd = 1e9; for (const f of fingerPts) { const dx = p[0] - f.p[0], dy = p[1] - f.p[1], dz = p[2] - f.p[2], dd = dx * dx + dy * dy + dz * dz; if (dd < bd) { bd = dd; bq = f; } } if (bq && bd < 0.0001) { const s2 = dot(sub(p, bq.p), bq.n); if (s2 < 0 && -s2 > worst) worst = -s2; } } return worst; };
     // (the thumb's own bones only, on the rest of the hand as posed: the same worlds as a whole pose, far fewer products)
     const RL = h.skel._restLocal, chainWp = An => { const ta = P.turnsArray(h.skel, HF.turnsFor(body, h.fr, An)), Wq = base.Wp.slice(); for (const j of h.ch.thumb) { const L = ta[j] ? G.mul(RL[j], ta[j]) : RL[j]; Wq[j] = G.mul(Wq[h.skel.parent[j]], L); } return Wq; };
-    const costOf = c => { const An = Object.assign({}, A, { thumb: HM.anglesFor({ thumb: c }).thumb }), t = tipOf(h, chainWp(An)); let cost = len(sub(t.tip, target)); if (dot(t.pad, nz(sub(mid, t.tip))) < 0.3) cost += 0.01; return { cost, c, A: An }; };
-    const clean = q => { const { at } = h.skinAt(q.A); for (const p of h.byG.thumb || []) if (S.inside(at(p.v))) return false; return into(at) <= 0.001; };
+    const costOf = c => { const An = Object.assign({}, A, { thumb: HM.anglesFor({ thumb: c }).thumb }), t = tipOf(h, chainWp(An)); let cost = len(sub(t.tip, target)); if (wrap) { const r = sub(t.tip, line.o), ax = sub(r, sc(line.d, dot(r, line.d))); if (dot(t.pad, nz(sc(ax, -1))) < 0.3) cost += 0.01; } else if (dot(t.pad, nz(sub(mid, t.tip))) < 0.3) cost += 0.01; return { cost, c, A: An }; };
+    // no edge of the hand's skin stretched past K.stretch (a thumb opened far out tears the web at its base)
+    let edges = null; if (BRK !== "nostretch") { const on = new Set(h.pts.map(q => q.v)), T = h.m.T, P0 = h.m.P, seen = new Set(); edges = [];
+      for (let t = 0; t < T.length; t += 3) { const tri = [T[t], T[t + 1], T[t + 2]]; if (!tri.every(v => on.has(v))) continue; for (let k = 0; k < 3; k++) { const a = tri[k], b = tri[(k + 1) % 3], key = a < b ? a + "," + b : b + "," + a; if (seen.has(key)) continue; seen.add(key); edges.push([a, b, Math.hypot(P0[a * 3] - P0[b * 3], P0[a * 3 + 1] - P0[b * 3 + 1], P0[a * 3 + 2] - P0[b * 3 + 2]) || 1e-9]); } } }
+    const stretchOK = at => { if (!edges) return true; for (const [a, b, l0] of edges) if (len(sub(at(a), at(b))) / l0 > K.stretch) return false; return true; };
+    const TP = K.thumbPress * h.L;
+    const clean = q => { const { at } = h.skinAt(q.A); if (!stretchOK(at)) return false; for (const p of h.byG.thumb || []) { const pp = at(p.v); if (S.inside(pp) && S.dist(pp) > TP) return false; } return into(at) <= 0.001; };
     const cand = []; for (let a = 0; a <= 12; a++) for (let b = 0; b <= 10; b++) for (let o = 0; o <= 10; o++) for (const w of [0, 0.25, 0.5, 0.75, 1]) cand.push(costOf({ across: a / 10, bend: b / 10, out: o / 10, wide: w }));
     cand.sort((x, y) => x.cost - y.cost); let found = null, n = 0; for (const q of cand) { if (++n > 3000) break; if (clean(q)) { found = q; break; } }
     if (!found) return null; const HI = { across: HM.ACROSS_MAX, bend: 1, out: 1, wide: 1 };
-    for (let it = 0; it < 60; it++) { let better = null; for (const k of Object.keys(HI)) for (const dl of [-0.05, 0.05]) { const c2 = Object.assign({}, found.c); c2[k] = Math.max(0, Math.min(HI[k], +(c2[k] + dl).toFixed(3))); if (c2[k] === found.c[k]) continue; const q = costOf(c2); if (q.cost < (better || found).cost && clean(q)) better = q; } if (!better) break; found = better; }
+    // then the nearest clean pose is eased along, keeping the thumb's two outer bones on the handle (the ring of thumb
+    // and index finger round the top of the hand closed: the owner's note on hammer try 2)
+    const hugOf = q => { if (BRK === "nohug") return 0; const { at } = h.skinAt(q.A), g = [1e9, 1e9, 1e9]; for (const p of h.byG.thumb || []) { if (p.s < 1) continue; const pp = at(p.v), d = S.inside(pp) ? 0 : S.dist(pp); if (d < g[p.s]) g[p.s] = d; } return g[1] + g[2]; };
+    const total = q => q.cost + (q.hug === undefined ? (q.hug = hugOf(q)) : q.hug);
+    for (let it = 0; it < 120; it++) { let better = null; for (const k of Object.keys(HI)) for (const dl of [-0.05, 0.05]) { const c2 = Object.assign({}, found.c); c2[k] = Math.max(0, Math.min(HI[k], +(c2[k] + dl).toFixed(3))); if (c2[k] === found.c[k]) continue; const q = costOf(c2); if (total(q) < total(better || found) && clean(q)) better = q; } if (!better) break; found = better; }
     return found;
   }
 
@@ -163,15 +191,17 @@
     if (BRK !== "nofit") for (const f of FING) gaps[f] = fitFinger(h, S, A, f, press);
     // the thumb closes along its own fist shape while clean, then is searched onto the fingers
     let tf = 1; for (let i = 0; i < 60; i++) { const t2 = tf * 1.01, An = Object.assign({}, A, { thumb: HM.anglesFor({ thumb: Object.fromEntries(Object.entries(tc).map(([q, v]) => [q, Math.min(q === "across" ? HM.ACROSS_MAX : 1, v * fv * t2)])) }).thumb }), { at } = h.skinAt(An); if ((h.byG.thumb || []).some(q => S.inside(at(q.v)))) break; tf = t2; A.thumb = An.thumb; if (tf * fv > 1) break; }
-    let thumbOff = null; const line = { o: pl.centre, d: pl.dir };
+    let thumbOff = null; const line = { o: pl.centre, d: pl.dir, thick: pf.thick };
     if (BRK !== "nothumbfit") { const th = thumbOver(body, h, S, A, line); if (th) { A.thumb = th.A.thumb; thumbOff = th.cost; } }
+    // how far the thumb's two outer bones lie off the handle
+    const thumbGaps = (() => { const { at } = h.skinAt(A), g = [1e9, 1e9]; for (const p of h.byG.thumb || []) { if (p.s < 1) continue; const pp = at(p.v), d = S.inside(pp) ? 0 : S.dist(pp); if (d < g[p.s - 1]) g[p.s - 1] = d; } return g; })();
     if (BRK === "nofit") for (const f of FING) { const { at } = h.skinAt(A), g = [1e9, 1e9, 1e9]; for (const q of h.byG[f] || []) { const p = at(q.v), d = S.inside(p) ? 0 : S.dist(p); if (d < g[q.s]) g[q.s] = d; } gaps[f] = g; }
     const turns = h.skinAt(A).tu;
     // the page's pose: which fingers touch the handle (every bone within 1.5 mm, man's size), and how deep the skin goes
     const touch = {}, stops = {}; for (const f of FING) { const g = gaps[f]; touch[f] = !!g && g.every(x => x <= 0.0015 * h.L / 0.0904); stops[f] = touch[f] ? "touch" : "open"; }
     touch.thumb = false; stops.thumb = "over the fingers";
     const pose = { turns, bends: {}, stops, fit: { touch }, by: "fist" };
-    return { M: pl.M, tris, angles: A, turns, pose, thick: pf.thick, seat: { out, open: fv, centre: pl.centre, dir: pl.dir, crease: (BRK === "squareseat" ? 0.5 : K.crease) * h.L, handLength: h.L, knuckles: [h.ik, h.pk], f0: h.f0, forearm: h.forearm, edge: pf.edge }, gaps, thumbOff, ms: Date.now() - t0 };
+    return { M: pl.M, tris, angles: A, turns, pose, thick: pf.thick, seat: { out, open: fv, centre: pl.centre, dir: pl.dir, crease: (BRK === "squareseat" ? 0.5 : K.crease) * h.L, handLength: h.L, knuckles: [h.ik, h.pk], f0: h.f0, forearm: h.forearm, edge: pf.edge }, gaps, thumbOff, thumbGaps, ms: Date.now() - t0 };
   }
 
   // the hard checks on a hold: hand skin inside the prop (and how deep), skin edges stretched, triangles turned over
