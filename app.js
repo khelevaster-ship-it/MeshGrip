@@ -256,8 +256,9 @@
       // stage 7: seat and close together, with the automatic repairs (slide along the handle, turn a round handle); what
       // still misses is named finger by finger. Fingers set by hand on this hand stay as they were set
       // hands stage 6 (the owner's approved sword, 16 Dec): on the new hands (the palm's two bones) the sword is held in
-      // the fist along the palm's knuckle creases (fist_core.js); other grips and older figures keep the grip below
-      if (recipe.id === "sword" && window.FistCore && !S.noFist && FistCore.ready(S.figure.report, hand.side)) {
+      // the fist along the palm's knuckle creases (fist_core.js); the hammer's thick handle (17 Dec) and a spear carried in
+      // one hand the same fist; other grips and older figures keep the grip below
+      if ((recipe.id === "sword" || recipe.id === "staff") && window.FistCore && !S.noFist && FistCore.ready(S.figure.report, hand.side)) {
         const tris = []; for (const i of pp.faces) tris.push(pp.P[i * 3], pp.P[i * 3 + 1], pp.P[i * 3 + 2]);
         const fh = FistCore.hold(S.figure.report, hand.side, { P: pp.P, handle: idx, tris });
         r = { M: fh.M, report: { from: isClick ? "click" : idx ? "piece" : "guess", sure: true, why: "", scale: 1, thick: fh.thick, fist: true } };

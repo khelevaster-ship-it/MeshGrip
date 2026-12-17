@@ -92,3 +92,10 @@ write("buckler", [
   ["Buckler", [0.5, 0.5, 0.52, 1], join([ring(0.065, 0.15, 0.006, 48), dome(0.065, 32)])],
   ["Handle", [0.36, 0.22, 0.12, 1], moved(cylinder(0.014, -0.065, 0.065, 20), p => shift(0, 0, -0.016)(alongX(p)))],
 ], "30 cm across, a 13 cm hole under its boss, a bar 2.8 cm thick across the hole");
+// A spear (a plain hunting spear: a shaft 1.8 m long and 3.6 cm thick, as reconstructed ash-shafted spears run 2.5 to
+// 4 cm, with a flat leaf head 25 cm long and 4 cm wide on top): along +y, the Handle piece the 40 cm of shaft where one
+// hand carries it, round its balance point 70 cm up
+write("spear", [
+  ["Spear", [0.55, 0.42, 0.28, 1], join([cylinder(0.018, 0, 0.5, 24), cylinder(0.018, 0.9, 1.8, 24), box(-0.02, 0.02, 1.8, 2.05, -0.003, 0.003)])],
+  ["Handle", [0.36, 0.22, 0.12, 1], cylinder(0.018, 0.5, 0.9, 24)],
+], "shaft 1.8 m, 3.6 cm thick, a flat head 25 cm long; handle 40 cm round the balance point");

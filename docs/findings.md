@@ -245,3 +245,6 @@ Also found:
     to 15 degrees across the palm, and the thumb is eased to bring its outer bones onto the handle without tearing its
     web. Sword unchanged; real mallet: thumb 12.7 mm off its wrap, index first bone 3.2 mm, stretch 2.94. Source note
     grips/reference/contactpose_thick.md. Checks on generated 58 and 45 mm handles; breaks noblend, noslant, nohug, nostretch.
+    Spear carried in one hand (17 Dec): the page holds the "staff" grip (Staff, Spear, Hoe) in the same fist, with the
+    thickness rule (try 3 showed the owner's 40 mm spear). Test prop test/data/test_spear.glb (1.8 m shaft, 36 mm thick);
+    page check, break fistspear. Its middle and ring first bones sit 1.7 mm off the shaft. Two-handed use is still to come.
