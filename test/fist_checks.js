@@ -29,7 +29,7 @@ function readProp(file) {
 const sword = readProp(path.join(F.DATA, "test_sword.glb")), mm = x => (x * 1000).toFixed(1);
 for (const [who, file] of [["man", "tobb_palm.glb"], ["boy", "boy_palm.glb"]]) {
   const body = H.readBody(F.read(path.join(F.DATA, file)), rules), side = "r", t0 = Date.now(), r = FC.hold(body, side, sword), s = (Date.now() - t0) / 1000, L = r.seat.handLength, k = L / 0.0904;
-  check(who + ": one hold takes under 90 s", s < 90, s.toFixed(1) + " s");
+  check(who + ": one hold takes under 20 s", s < 20, s.toFixed(1) + " s");
   // the seat: along the knuckles' line, in the creases (12 mm toward the wrist on the man, scaled by hand length)
   const [ik, pk] = r.seat.knuckles, kl = nz(sub(ik, pk)), ang = Math.acos(Math.min(1, Math.abs(dot(nz(r.seat.dir), kl)))) * 180 / Math.PI;
   const back = -dot(sub(r.seat.centre, ik.map((x, i) => (x + pk[i]) / 2)), r.seat.f0);

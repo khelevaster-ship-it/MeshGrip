@@ -11,6 +11,7 @@ const BREAKS = {
   pickup: "a click on the prop does not pick it up", handclick: "a click on a hand does not put the prop in it", undoseat: "putting the prop in a hand cannot be undone",
   remember: "nothing is kept in the browser", exportside: "the export puts the prop on the other hand",
   poseclick: "the Fist button does nothing", undopose: "a hand shape cannot be undone", rememberpose: "the hand shape is not kept in the browser",
+  fistpage: "on the new hands the page holds the sword with the old grip, not the approved fist along the knuckle creases",
   seatpage: "the page seats the prop as it came (no recipe)", closepage: "the hand stays open on the prop", clickrepair: "a click on an unsure prop picks it up instead of setting its handle",
   zipsort: "a dropped zip is refused, not sorted", zipcopy: "the paired Handle is not put in the prop",
   zipbones: "the zip's figure carries the prop's nodes (Unreal makes them extra bones)", socketoff: "the prop's own file is not placed for the socket",
@@ -39,6 +40,7 @@ const EDITS = {
   seatpage: ["app.js", "if (recipe && !S.noSeat && window.PropCore) {", "if (false) {"],
   closepage: ["app.js", "if (!rec || rec.missing || !rec.toward || S.noClose) return;", "return;"],
   clickrepair: ["app.js", "if (ph && S.prop.seat && S.prop.seatReport && !S.prop.seatReport.sure && !S.noClickRepair) {", "if (false) {"],
+  fistpage: ["app.js", "if (recipe.id === \"sword\" && window.FistCore && !S.noFist && FistCore.ready(S.figure.report, hand.side)) {", "if (false) {"],
   zipsort: ["app.js", "if (/\\.zip$/i.test(f.name) && !S.noZip) {", "if (false) {"],
   zipcopy: ["app.js", "await openProp(files[it.name], it.handle ? files[it.handle] : null);", "await openProp(files[it.name], null);"],
   socketoff: ["app.js", "socket.clone().invert().multiply(place).toArray()", "place.toArray()"],
@@ -50,7 +52,7 @@ const EDITS = {
 // the page in a temporary folder, with the break's edit made there (the real files are never touched)
 function copyPage() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "meshgrip-"));
-  for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "hand_core.js", "pose_core.js", "grip_table.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js", "labels.js", "held_core.js", "prop_core.js", "grip_core.js"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
+  for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "hand_core.js", "pose_core.js", "grip_table.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js", "labels.js", "held_core.js", "prop_core.js", "grip_core.js", "hand_frames.js", "hand_model.js", "fist_core.js"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
   for (const d of ["vendor", "test_model"]) { fs.mkdirSync(path.join(tmp, d)); for (const f of fs.readdirSync(path.join(DIR, d))) fs.copyFileSync(path.join(DIR, d, f), path.join(tmp, d, f)); }
   if (B && EDITS[B]) { const [f, a, b] = EDITS[B], p = path.join(tmp, f), s = fs.readFileSync(p, "utf8"); if (!s.includes(a)) throw new Error("break " + B + " found nothing to change"); fs.writeFileSync(p, s.replace(a, b)); }
   return tmp;
@@ -236,6 +238,13 @@ function copyPage() {
       const b1 = await bonesNow(), c1 = await page.evaluate(() => document.getElementById("curl-pinky") && +document.getElementById("curl-pinky").value);
       const movedF = Object.keys(b0).filter(f => b0[f].some((q, k) => q.some((x, i) => Math.abs(x - b1[f][k][i]) > 1e-6)));
       check("drag: dragging the little fingertip moves only the little finger, through its Curl and Spread sliders (break dragbones)", movedF.length === 1 && movedF[0] === "pinky" && c1 !== c0, "moved: " + movedF.join(", ") + "; curl " + c0 + " → " + c1 + "; tip on screen at " + Math.round(tipS.x) + ", " + Math.round(tipS.y)); }
+    // hands stage 6: a figure with the new hands (the palm's two bones) holds the test sword in the approved fist: every
+    // finger on the handle, the thumb over the fingers (break fistpage)
+    { await page.setInputFiles("#modelInput", path.join(__dirname, "data", "tobb_palm.glb")); await page.waitForFunction(() => window.__meshgrip.figure && window.__meshgrip.figure.done && window.__meshgrip.figure.report.skel.byName.has("ring_metacarpal_r"), null, { timeout: 60000 }).catch(() => {});
+      await page.setInputFiles("#modelInput", path.join(__dirname, "data", "test_sword.glb")); await page.waitForFunction(() => window.__meshgrip.prop && window.__meshgrip.prop.name === "test_sword.glb", null, { timeout: 20000 }).catch(() => {});
+      const t0 = Date.now(); await page.evaluate(() => window.__meshgripApi.seat("r")); const secs = (Date.now() - t0) / 1000;
+      const fz = await page.evaluate(() => { const S = window.__meshgrip, p = S.pose.r; return p ? { recipe: p.recipe, fist: !!(S.prop.seatReport && S.prop.seatReport.fist), on: p.fit ? Object.keys(p.fit.touch).filter(f => p.fit.touch[f]) : [], text: document.getElementById("poseStatus").textContent } : null; });
+      check("new hands: the test sword is held in the approved fist, all four fingers on the handle, in under 30 s (break fistpage)", !!fz && fz.recipe === "sword" && fz.fist && ["index", "middle", "ring", "pinky"].every(f => fz.on.includes(f)) && secs < 30, JSON.stringify(fz) + " " + secs.toFixed(1) + " s"); }
     check("no script errors", !errors.length, errors.join(" | "));
     if (!B) fs.copyFileSync(path.join(tmp, "view.png"), path.join(DIR, "docs", "img", "stage1_hands.png"));
     // the phone

@@ -232,5 +232,8 @@ Also found:
     palm's creases), every finger bone reached the handle (within 0.5 mm) with nothing deeper than 2 mm in it. The thumb
     could not reach over the index finger cleanly there (22 mm off at best) but rests on the middle finger's middle
     bone, as in the owner's thin-tube photo. Built as `fist_core.js` with `test/fist_checks.js` (17 checks, 6 breaks);
-    source `grips/reference/owner_cylinder_grips.md`. Not yet on the page: the page still holds props with
-    `grip_core.js`; it moves to the new hands (`hand_frames.js`, `hand_model.js`, `fist_core.js`) in one step.
+    source `grips/reference/owner_cylinder_grips.md`. On the page (17 Dec): a figure with the palm's two bones
+    holds the sword with `fist_core.js` (about 3 s in the browser; made faster by posing only the thumb's own bones while
+    ranking thumb poses and searching the fingers every 8 degrees, then every 4 round the best: the same grip, 29 s to
+    4 s in node). Other grips, and figures without the palm bones (the built-in test model), keep `grip_core.js` until
+    each grip is redone on the new hands and approved (the hammer next). Page check: break fistpage.
