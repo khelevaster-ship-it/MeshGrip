@@ -74,9 +74,11 @@ write("sword", pieces, "handle 10 cm, 3.2 cm thick, a cross 16 cm wide");
 // A pistol at a common service pistol's size (Glock 17, the maker's published figures: 186 mm long, 32 mm wide, 139 mm
 // high with its magazine): a slide and frame 186 x 32 x 25 mm along +x, a grip 30 x 50 mm across and 100 mm long under its
 // back half, raked back 20 degrees (that pistol's grip angle is about 22), and a trigger guard in front of the grip.
+// Its trigger: a blade 5 mm deep and 6 mm wide inside the guard, 10 mm ahead of the grip (that pistol's trigger sits about
+// as far ahead of its grip), for the finger-on-the-trigger hold.
 const rake = -20 * Math.PI / 180;
 write("pistol", [
-  ["Pistol", [0.18, 0.18, 0.2, 1], join([box(-0.04, 0.146, 0, 0.032, -0.0125, 0.0125), box(0.012, 0.062, -0.03, -0.024, -0.008, 0.008), box(0.056, 0.062, -0.03, 0, -0.008, 0.008)])],
+  ["Pistol", [0.18, 0.18, 0.2, 1], join([box(-0.04, 0.146, 0, 0.032, -0.0125, 0.0125), box(0.012, 0.062, -0.03, -0.024, -0.008, 0.008), box(0.056, 0.062, -0.03, 0, -0.008, 0.008), box(0.034, 0.039, -0.02, -0.003, -0.003, 0.003)])],
   ["Handle", [0.3, 0.3, 0.32, 1], moved(box(-0.025, 0.025, -0.1, 0, -0.015, 0.015), p => rotZ(rake)(p))],
 ], "grip 30 x 50 mm, 100 mm long, raked 20 degrees; slide 186 mm along +x");
 // A strap shield (a heater: about 50 x 60 cm, as surviving 13th-century heaters are, e.g. the Seedorf shields, 1 cm
