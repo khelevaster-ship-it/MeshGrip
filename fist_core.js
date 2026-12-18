@@ -44,7 +44,7 @@
     // index knuckle; the thumb's tip under the top, behind the grip's front and out past its far side; the index
     // finger's last bone this far in front of the trigger's face, or (along the frame) above the grip's top, ahead of its
     // front and out past the frame's near side
-    pistolTop: 10 / 90.4, pistolSlant: -30, pistolBack: 0, pistolWeb: 1, pistolWebAt: [0, 0.4, 0, 0.4], pistolThumb: [10, 5, 8], pistolPad: 7, pistolFrame: [6, 30, 8], pistolFrameSide: 9,
+    seatIn: 0, thumbWideMax: 1, thumbAcrossMin: 0, pistolTop: 10 / 90.4, pistolSlant: -30, pistolBack: 0, pistolWeb: 1, pistolWebAt: [0, 0.4, 0, 0.4], pistolThumb: [10, 5, 8], pistolPad: 7, pistolFrame: [6, 30, 8], pistolFrameSide: 9,
   };
   if (typeof process !== "undefined" && process.env && process.env.PK) Object.assign(K, JSON.parse(process.env.PK));
   // how far a handle is along from thin to thick, 0 to 1
@@ -184,15 +184,15 @@
     const stretchOK = at => { if (!edges) return true; for (const [a, b, l0] of edges) if (len(sub(at(a), at(b))) / l0 > K.stretch) return false; return true; };
     const TP = K.thumbPress * h.L;
     const clean = q => { const { at } = h.skinAt(q.A); if (!stretchOK(at)) return false; for (const p of h.byG.thumb || []) { const pp = at(p.v); if (S.inside(pp) && S.dist(pp) > TP) return false; } return into(at) <= 0.001; };
-    const cand = []; for (let a = 0; a <= 12; a++) for (let b = 0; b <= 10; b++) for (let o = 0; o <= 10; o++) for (const w of [0, 0.25, 0.5, 0.75, 1]) cand.push(costOf({ across: a / 10, bend: b / 10, out: o / 10, wide: w }));
+    const cand = []; for (let a = 0; a <= 12; a++) for (let b = 0; b <= 10; b++) for (let o = 0; o <= 10; o++) for (const w of [0, 0.25, 0.5, 0.75, 1]) if (w <= K.thumbWideMax && a / 10 >= K.thumbAcrossMin) cand.push(costOf({ across: a / 10, bend: b / 10, out: o / 10, wide: w }));
     cand.sort((x, y) => x.cost - y.cost); let found = null, n = 0;
     if (typeof process !== "undefined" && process.env.PDBG) { const why = { stretch: 0, deep: 0, into: 0, ok: 0 }; for (const q of cand.slice(0, 3000)) { const { at } = h.skinAt(q.A); if (!stretchOK(at)) { why.stretch++; continue; } let dp = false; for (const p of h.byG.thumb || []) { const pp = at(p.v); if (S.inside(pp) && S.dist(pp) > TP) { dp = true; break; } } if (dp) { why.deep++; continue; } if (into(at) > 0.001) { why.into++; continue; } why.ok++; } console.log("PDBG thumb best", cand[0].cost, JSON.stringify(cand[0].c), JSON.stringify(why)); } for (const q of cand) { if (++n > 3000) break; if (clean(q)) { found = q; break; } }
-    if (!found) return null; const HI = { across: HM.ACROSS_MAX, bend: 1, out: 1, wide: 1 };
+    if (!found) return null; const HI = { across: HM.ACROSS_MAX, bend: 1, out: 1, wide: K.thumbWideMax };
     // then the nearest clean pose is eased along, keeping the thumb's two outer bones on the handle (the ring of thumb
     // and index finger round the top of the hand closed: the owner's note on hammer try 2)
     const hugOf = q => { if (BRK === "nohug") return 0; const { at } = h.skinAt(q.A), g = [1e9, 1e9, 1e9]; for (const p of h.byG.thumb || []) { if (p.s < 1) continue; const pp = at(p.v), d = S.inside(pp) ? 0 : S.dist(pp); if (d < g[p.s]) g[p.s] = d; } return g[1] + g[2]; };
     const total = q => q.cost + (q.hug === undefined ? (q.hug = hugOf(q)) : q.hug);
-    for (let it = 0; it < 120; it++) { let better = null; for (const k of Object.keys(HI)) for (const dl of [-0.05, 0.05]) { const c2 = Object.assign({}, found.c); c2[k] = Math.max(0, Math.min(HI[k], +(c2[k] + dl).toFixed(3))); if (c2[k] === found.c[k]) continue; const q = costOf(c2); if (total(q) < total(better || found) && clean(q)) better = q; } if (!better) break; found = better; }
+    for (let it = 0; it < 120; it++) { let better = null; for (const k of Object.keys(HI)) for (const dl of [-0.05, 0.05]) { const c2 = Object.assign({}, found.c); c2[k] = Math.max(k === "across" ? K.thumbAcrossMin : 0, Math.min(HI[k], +(c2[k] + dl).toFixed(3))); if (c2[k] === found.c[k]) continue; const q = costOf(c2); if (total(q) < total(better || found) && clean(q)) better = q; } if (!better) break; found = better; }
     return found;
   }
 
@@ -259,8 +259,12 @@
     const po = opts.pistol ? pistolSeat(h, pf, prop) : null, gripPts = po ? h.pts.filter(q => q.g !== "index") : h.pts;
     let out = 0, pl = placeM(h, pf, 0, po), tris = moveTris(pl.M, prop.tris), S = solid(tris, box);
     if (BRK !== "noclear") for (let i = 0; i < 40 && palmPts.some(q => S.inside(open.at(q.v))); i++) { out += 0.001; pl = placeM(h, pf, out, po); tris = moveTris(pl.M, prop.tris); S = solid(tris, box); }
+    // (test) the handle brought back in until the palm presses it, as a hand squeezes a handle into its palm
+    if (K.seatIn) { const cl = h.skinAt(shape(1)), deep = S2 => { let d = 0; for (const q of palmPts) { const p = cl.at(q.v); if (S2.inside(p)) d = Math.max(d, S2.dist(p)); } return d; };
+      for (let s2 = 0.001; s2 <= K.seatIn; s2 += 0.001) { const pl2 = placeM(h, pf, out - s2, po), t2 = moveTris(pl2.M, prop.tris), S2 = solid(t2, box); if (deep(S2) > press) break; pl = pl2; tris = t2; S = S2; out -= 0.001; } }
+    const palmSet = new Set(palmPts.map(q => q.v)), openPts = K.seatIn ? gripPts.filter(q => !palmSet.has(q.v)) : gripPts;
     // the fist opened until nothing is in the handle
-    let fv = 1; for (; fv > 0.2; fv -= 0.02) { const { at } = h.skinAt(shape(fv)); if (!gripPts.some(q => S.inside(at(q.v)))) break; }
+    let fv = 1; for (; fv > 0.2; fv -= 0.02) { const { at } = h.skinAt(shape(fv)); if (!openPts.some(q => S.inside(at(q.v)))) break; }
     const A = shape(fv), gaps = {};
     if (po) A.index = [0, 0, 0, A.index[3]];
     if (BRK !== "nofit") for (const f of FING) if (!po || f !== "index") gaps[f] = fitFinger(h, S, A, f, press);
@@ -301,6 +305,6 @@
 
   // the fist is for the new hands: a body with the palm's two bones (MeshTailor's tools/fix_knuckles.js or a current export)
   const ready = (body, side) => !!body && !!body.skel && body.skel.byName.has("ring_metacarpal_" + side) && body.skel.byName.has("pinky_metacarpal_" + side);
-  const api = { hold, measure, ready, K };
+  const api = { hold, measure, ready, K, solid };
   if (isNode) module.exports = api; else root.FistCore = api;
 })(typeof self !== "undefined" ? self : this);
