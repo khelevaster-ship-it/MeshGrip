@@ -18,8 +18,10 @@
   // limits; the figure rests with a flat hand and the thumb beside the palm). The base's two limits were widened past the
   // report's first guess (flexion 25 -> 30, opening 50 -> 60, still inside the measured arcs: flexion 53-76, opening 67
   // in circumduction, Goto) so the pad can meet the little fingertip, as a real thumb does (16 Dec, on the boy)
+  // spread flat (the base run back, 'wide'): -40, so the base bone opens about 63 degrees from the index's, the measured
+  // radial abduction (Barakat 2013: 62.9 +- 4.3, 100 hands; was -25, 49 degrees; the owner's photos, 18 Dec)
   const LIMITS = {
-    thumb: { baseFlex: [-25, 30], baseOut: [-10, 60], knuckle: [-10, 60], end: [-15, 85], roll: [0, 20] },   // CMC FE, CMC AA, MCP, IP
+    thumb: { baseFlex: [-40, 30], baseOut: [-10, 60], knuckle: [-10, 60], end: [-15, 85], roll: [0, 20] },   // CMC FE, CMC AA, MCP, IP
     finger: { mcp: [0, 90], pip: [0, 110], dip: [0, 80], spread: 15, spreadFist: 3 },         // Choi 2015 / Lin 2000; taper a design choice
   };
   // the tip joint's share of the middle joint's bend, per finger (report: free motion, PMC9541616)
@@ -33,6 +35,9 @@
   // across past 1 reaches on toward the little finger (the hand surgeon's thumb test, its last spots): measured on the boy
   // with the palm's bones, the pad meets the little fingertip with the palm cupped at about 1.1 (docs/findings.md)
   const ACROSS_MAX = 1.2;
+  // 'wide' runs the base back 25 degrees a unit (so grips made with wide up to 1 are unchanged); past 1 it reaches on to
+  // the spread-flat limit, -40 at 1.6
+  const WIDE_STEP = 25, WIDE_MAX = BRK === "nospread" ? 1 : 1.6;
   // a finger's curl, 0 to 1, shared over its joints: knuckle, middle joint (the tip joint follows the middle one)
   const CURL = { mcp: 85, pip: 105 };
   // the ring finger is the least independent (Hager-Ross & Schieber 2000): its neighbours follow it by this share, and it
@@ -61,8 +66,8 @@
       out[f] = [mcp, pip, dip, sp];
     }
     // ---- the thumb
-    const t = c.thumb || {}, bend = c01(t.bend), opn = c01(t.out), acr = clamp(+t.across || 0, 0, ACROSS_MAX), wide = c01(t.wide), T = LIMITS.thumb;
-    const baseOut = OPP.baseOut * acr + T.baseOut[1] * opn, baseFlex = OPP.baseFlex * acr + T.baseFlex[0] * wide;
+    const t = c.thumb || {}, bend = c01(t.bend), opn = c01(t.out), acr = clamp(+t.across || 0, 0, ACROSS_MAX), wide = clamp(+t.wide || 0, 0, WIDE_MAX), T = LIMITS.thumb;
+    const baseOut = OPP.baseOut * acr + T.baseOut[1] * opn, baseFlex = OPP.baseFlex * acr - WIDE_STEP * wide;
     const knuckle = OPP.knuckle * acr + T.knuckle[1] * bend, end = OPP.end * acr + IP_PER_MCP * T.knuckle[1] * bend;
     const bf = clamp(baseFlex, T.baseFlex[0], T.baseFlex[1]), bo = clamp(baseOut, T.baseOut[0], T.baseOut[1]);
     // the base turns on its own length only as it bends and opens (its two hinges are oblique: Hollister 1992), never on
@@ -73,7 +78,7 @@
     return out;
   }
 
-  const api = { anglesFor, ACROSS_MAX, PRON, LIMITS, DIP_SHARE, OPP, IP_PER_MCP, CURL, DRAG };
+  const api = { anglesFor, ACROSS_MAX, WIDE_MAX, PRON, LIMITS, DIP_SHARE, OPP, IP_PER_MCP, CURL, DRAG };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (root) root.HandModel = api;
 })(typeof window !== "undefined" ? window : typeof globalThis !== "undefined" ? globalThis : this);

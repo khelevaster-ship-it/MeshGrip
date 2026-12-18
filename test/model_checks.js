@@ -37,7 +37,7 @@ check("reaching across also opens the base out of the palm", opp[1] >= 40, opp[1
 const tb = M.anglesFor({ thumb: { bend: 0.5 } }).thumb;
 check("the thumb's end joint bends about 7/5 of its knuckle", Math.abs(tb[3] / tb[2] - 1.4) < 1e-9, (tb[3] / tb[2]).toFixed(2));
 // 7. nothing asked, nothing bent; the same controls always give the same angles
-check("spreading the thumb wide runs its base back to its limit, with no turn on its length", M.anglesFor({ thumb: { wide: 1 } }).thumb[0] === M.LIMITS.thumb.baseFlex[0] && M.anglesFor({ thumb: { wide: 1 } }).thumb[4] === 0);
+check("spreading the thumb wide runs its base back to its limit, with no turn on its length", M.anglesFor({ thumb: { wide: M.WIDE_MAX } }).thumb[0] === M.LIMITS.thumb.baseFlex[0] && M.anglesFor({ thumb: { wide: 1 } }).thumb[0] === -25 && M.anglesFor({ thumb: { wide: M.WIDE_MAX } }).thumb[4] === 0);
 const zero = M.anglesFor({}); check("no controls, a flat hand", [].concat(zero.thumb, ...F4.map(f => zero[f])).every(x => x === 0));
 seed = 7; const c1 = randomControls(); check("the same controls give the same angles, to the last digit", JSON.stringify(M.anglesFor(c1)) === JSON.stringify(M.anglesFor(JSON.parse(JSON.stringify(c1)))));
 done();

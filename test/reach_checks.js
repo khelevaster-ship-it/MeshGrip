@@ -7,7 +7,7 @@
 "use strict";
 const G = require("../glb_core.js"), H = require("../hand_core.js"), HF = require("../hand_frames.js"), HM = require("../hand_model.js"), P = require("../pose_core.js"), F = require("./fixtures.js"), { check, done } = require("./check.js");
 const rules = require("../skeleton_rules.json");
-const BREAKS = { abdback: "the thumb's base opens toward the back of the hand", nailround: "the thumb bends toward the index fingertip, not square to its nail", nocup: "the palm's two bones are not used: the palm never cups", firstskin: "the skeleton is read from the first skin (a garment's, without the palm bones), not the body's" };
+const BREAKS = { nospread: "the thumb spreads flat only to its old limit (49 degrees from the index), short of a real thumb", abdback: "the thumb's base opens toward the back of the hand", nailround: "the thumb bends toward the index fingertip, not square to its nail", nocup: "the palm's two bones are not used: the palm never cups", firstskin: "the skeleton is read from the first skin (a garment's, without the palm bones), not the body's" };
 module.exports = { BREAKS };
 if (require.main !== module) return;
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = a => Math.hypot(a[0], a[1], a[2]), nz = a => { const l = len(a) || 1; return a.map(x => x / l); };
@@ -17,6 +17,13 @@ const PALM = require("path").join(__dirname, "data", "boy_palm.glb");
 for (const [name, file] of [["boy", F.BOY], ["man", F.TOBB], ["boy with palm bones", PALM]]) {
   const body = H.readBody(F.read(file), rules), skel = body.skel, W = skel.world, side = "r", fr = HF.handFrames(body, side), rep = body.hands[side], ch = rep.chains, T = fr.fingers.thumb, inv = W.map(x => G.invert(x)), mm = fr.scale / 80, tag = name + ": ";
   const pose = c => { const Wp = H.poseWorlds(skel, P.turnsArray(skel, HF.turnsFor(body, fr, HM.anglesFor(c)))); const S = j => G.mul(Wp[j], inv[j]), St = S(ch.thumb[2]); return { tip: ap(St, T.tip), pad: nz(apv(St, T.pad)), S }; };
+  // 0. spread flat: the thumb's base bone opens in the palm's plane to the measured range (radial abduction 63 +- 4
+  //    degrees from the index's palm bone, Barakat 2013, 100 hands; the owner's own clips reach at least 67)
+  //    (on the body with its thumbs where measured and the palm's bones: the older test bodies' thumbs are placed by hand)
+  if (file === PALM) { const Wp = H.poseWorlds(skel, P.turnsArray(skel, HF.turnsFor(body, fr, HM.anglesFor({ thumb: { wide: HM.WIDE_MAX } })))), at = j => [Wp[j][12], Wp[j][13], Wp[j][14]];
+    const t = sub(at(ch.thumb[1]), at(ch.thumb[0])), ix = sub(at(ch.index[0]), at(rep.hand)), n = nz([ix[1] * sub(at(ch.pinky[0]), at(rep.hand))[2] - ix[2] * sub(at(ch.pinky[0]), at(rep.hand))[1], ix[2] * sub(at(ch.pinky[0]), at(rep.hand))[0] - ix[0] * sub(at(ch.pinky[0]), at(rep.hand))[2], ix[0] * sub(at(ch.pinky[0]), at(rep.hand))[1] - ix[1] * sub(at(ch.pinky[0]), at(rep.hand))[0]]);
+    const spread = Math.acos(dot(nz(t), nz(ix))) * 180 / Math.PI, outOf = Math.asin(Math.abs(dot(nz(t), n))) * 180 / Math.PI;
+    check(tag + "the thumb spreads flat to a real thumb's range: 58 to 72 degrees from the index, within 20 of the palm's plane (break nospread)", spread >= 58 && spread <= 72 && outOf <= 20, spread.toFixed(0) + " degrees, " + outOf.toFixed(0) + " out of the plane"); }
   // 1. the touch spots: the side of the index finger's middle bone, then the index, middle and ring fingertips. Searched
   //    over the thumb's three controls and the finger's curl (a coarse grid); the pad must face the spot (at least 60
   //    degrees toward it) and come within 10 mm (scaled to the hand)
