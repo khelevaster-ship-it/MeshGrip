@@ -298,8 +298,12 @@
     // the page's pose: which fingers touch the handle (every bone within 1.5 mm, man's size), and how deep the skin goes
     const touch = {}, stops = {}; for (const f of FING) { const g = gaps[f]; touch[f] = !!g && g.every(x => x <= 0.0015 * h.L / 0.0904); stops[f] = touch[f] ? "touch" : "open"; }
     touch.thumb = false; stops.thumb = "over the fingers";
+    // (a pistol: the thumb lies on the grip, and the index finger is where it was asked to be; fits: the whole hand is where
+    // a pistol wants it. A hand too small, or a pistol with no handle marked, does not fit: the page keeps the older grip)
+    const k0 = h.L / 0.0904, fits = !!po && !!index && index.off <= (index.trigger ? 0.008 : 0.004) * k0 && FING.every(f => f === "index" || touch[f]) && thumbGaps.every(x => x <= 0.0015 * k0);
+    if (po) { touch.index = !!index && !index.trigger && index.off <= 0.0015 * k0; touch.thumb = thumbGaps.every(x => x <= 0.0015 * k0); stops.index = index && index.trigger ? "at the trigger" : "along the frame"; stops.thumb = touch.thumb ? "touch" : "open"; }
     const pose = { turns, bends: {}, stops, fit: { touch }, by: "fist" };
-    return { M: pl.M, tris, angles: A, turns, pose, thick: pf.thick, seat: { out, open: fv, centre: pl.centre, dir: pl.dir, crease: (BRK === "squareseat" ? 0.5 : K.crease) * h.L, handLength: h.L, knuckles: [h.ik, h.pk], f0: h.f0, forearm: h.forearm, edge: pf.edge }, gaps, thumbOff, thumbGaps, index, pistol: po ? (w => { const Wf = h.skinAt(A).Wp, topP = w.at(po.top, 0, 0), ht = q => dot(sub(q, topP), w.up); return { up: w.up, fwd: w.fwd, out: w.out, centre: pl.centre, thumbTip: ht(tipOf(h, Wf).tip), middleKnuckle: ht(Wf[h.ch.middle[0]].slice(12, 15)), indexKnuckle: ht(Wf[h.ch.index[0]].slice(12, 15)) }; })(pistolWorld(h, pl, po)) : null, ms: Date.now() - t0 };
+    return { M: pl.M, tris, angles: A, turns, pose, fits, thick: pf.thick, seat: { out, open: fv, centre: pl.centre, dir: pl.dir, crease: (BRK === "squareseat" ? 0.5 : K.crease) * h.L, handLength: h.L, knuckles: [h.ik, h.pk], f0: h.f0, forearm: h.forearm, edge: pf.edge }, gaps, thumbOff, thumbGaps, index, pistol: po ? (w => { const Wf = h.skinAt(A).Wp, topP = w.at(po.top, 0, 0), ht = q => dot(sub(q, topP), w.up); return { up: w.up, fwd: w.fwd, out: w.out, centre: pl.centre, thumbTip: ht(tipOf(h, Wf).tip), middleKnuckle: ht(Wf[h.ch.middle[0]].slice(12, 15)), indexKnuckle: ht(Wf[h.ch.index[0]].slice(12, 15)) }; })(pistolWorld(h, pl, po)) : null, ms: Date.now() - t0 };
   }
 
   // the hard checks on a hold: hand skin inside the prop (and how deep), skin edges stretched, triangles turned over

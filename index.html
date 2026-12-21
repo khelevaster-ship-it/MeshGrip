@@ -116,6 +116,10 @@
         <label id="elbowRow" hidden>Elbow <input type="range" id="elbow" min="-60" max="60" step="5" value="0" aria-label="Swing the second arm's elbow"></label>
         <div id="twoStatus" class="sub" role="status"></div>
       </div>
+      <div id="pistolIndex" hidden>
+        <div class="row" id="indexRow" role="group" aria-label="Where the index finger is" style="margin-top:6px"><button id="indexFrame" aria-pressed="true" title="The index finger lies straight along the pistol's frame, off the trigger">Finger along the frame</button><button id="indexTrigger" aria-pressed="false" title="The index finger's pad comes to the trigger">Finger at the trigger</button></div>
+        <div id="indexStatus" class="sub" role="status"></div>
+      </div>
       <h3 class="sub" style="margin:10px 0 4px">Hand shape</h3>
       <div class="row" id="poseSide" role="group" aria-label="Which hand"><button id="poseR" class="on" aria-pressed="true">Right hand</button><button id="poseL" aria-pressed="false">Left hand</button></div>
       <div class="row" id="poseButtons" style="margin-top:6px"><button id="poseOpen" disabled title="A flat hand">Open</button><button id="poseRelaxed" disabled title="The resting hand, from a study of 20 people">Relaxed</button><button id="poseFist" disabled title="A tight fist: fingertips on the palm, the thumb folded over the fingers">Fist</button><button id="poseRest" disabled title="The hand as it came in the file">As it came</button></div>

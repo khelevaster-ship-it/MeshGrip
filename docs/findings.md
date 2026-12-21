@@ -255,3 +255,5 @@ Also found:
     Pistol (try 3, 21 Dec): the owner saw that the back of the hand stood off the grip. Measured: the palm was 11.7 mm
     from it on average, because the grip's flat side faced the palm. The grip is now turned 39 degrees on its own length, so
     its back edge sits in the palm: 7.3 mm on average, the thumb forward along the side, still nothing deeper than 2.5 mm.
+    Approved by the owner on 21 Dec and in the page since, with a button for each place of the index finger; the hold
+    counts only if every finger and the thumb are on the grip and the index finger is where it was asked to be (`fits`).

@@ -286,6 +286,18 @@
   $("elbow").addEventListener("pointerdown", () => pushUndo()); $("elbow").addEventListener("keydown", e => { if (/^(Arrow|Home|End|Page)/.test(e.key)) pushUndo(); });
   $("elbow").addEventListener("input", e => setElbow(+e.target.value)); $("elbow").addEventListener("change", () => remember());
 
+  // a pistol in the new hands: the index finger along the frame, or at the trigger. Shown only while it is held that way
+  function showIndex() {
+    const p = S.prop, r = p && p.seat && p.seatReport, at = r && r.indexAt; $("pistolIndex").hidden = !(at || (r && r.tooBig)); $("indexRow").hidden = !at;
+    for (const [id, k] of [["indexFrame", "frame"], ["indexTrigger", "trigger"]]) { $(id).setAttribute("aria-pressed", String(at === k)); $(id).classList.toggle("on", at === k); }
+    $("indexStatus").textContent = r && r.tooBig ? "This hand does not reach round this pistol with the finger at the trigger, so it holds it in the simpler way." : "";
+  }
+  function setIndex(at) {
+    const p = S.prop, r = p && p.seat && p.seatReport; if (!r || !r.indexAt || r.indexAt === at) return; const h = handPlaces().find(x => x.side === p.seat.side); if (!h) return;
+    pushUndo(); p.indexAt = at; besideFigure(true); seatIn(h, p.clickAt || undefined); closeOn(h.side); showProp(); remember(); kick();
+  }
+  $("indexFrame").addEventListener("click", () => setIndex("frame")); $("indexTrigger").addEventListener("click", () => setIndex("trigger"));
+
   // put the prop in a hand. With a recipe (stage 5): turned so its handle lies on the measured line across the palm,
   // working end out past the index side, the hand at the handle, resting on the palm's skin. With none: its handle's
   // centre on the palm, turned as it is (break seatpage: always the plain seat)
@@ -301,8 +313,18 @@
       // still misses is named finger by finger. Fingers set by hand on this hand stay as they were set
       // hands stage 6 (the owner's approved sword, 16 Dec): on the new hands (the palm's two bones) the sword is held in
       // the fist along the palm's knuckle creases (fist_core.js); the hammer's thick handle (17 Dec) and a spear carried in
-      // one hand the same fist; other grips and older figures keep the grip below
-      if ((recipe.id === "sword" || recipe.id === "staff") && window.FistCore && !S.noFist && FistCore.ready(S.figure.report, hand.side)) {
+      // one hand the same fist; a pistol high in the web of the hand with the thumb forward (the owner's yes, 21 Dec);
+      // other grips and older figures keep the grip below
+      const fistOn = window.FistCore && !S.noFist && FistCore.ready(S.figure.report, hand.side); let pistol = null, tooSmall = false;
+      if (recipe.id === "pistol" && fistOn && idx) {
+        const tris = []; for (const i of pp.faces) tris.push(pp.P[i * 3], pp.P[i * 3 + 1], pp.P[i * 3 + 2]);
+        const how = S.prop.indexAt || "frame"; pistol = FistCore.hold(S.figure.report, hand.side, { P: pp.P, handle: idx, tris }, { pistol: { index: how } });
+        if (!pistol.fits) { pistol = null; tooSmall = true; } else pistol.how = how;
+      }
+      if (pistol) {
+        r = { M: pistol.M, report: { from: isClick ? "click" : "piece", sure: true, why: "", scale: 1, thick: pistol.thick, fist: true, indexAt: pistol.how } };
+        S.prop.held = { side: hand.side, pose: pistol.pose, misses: [], repairs: [], notes: [], set: {} };
+      } else if ((recipe.id === "sword" || recipe.id === "staff") && window.FistCore && !S.noFist && FistCore.ready(S.figure.report, hand.side)) {
         const tris = []; for (const i of pp.faces) tris.push(pp.P[i * 3], pp.P[i * 3 + 1], pp.P[i * 3 + 2]);
         const fh = FistCore.hold(S.figure.report, hand.side, { P: pp.P, handle: idx, tris });
         r = { M: fh.M, report: { from: isClick ? "click" : idx ? "piece" : "guess", sure: true, why: "", scale: 1, thick: fh.thick, fist: true } };
@@ -313,6 +335,7 @@
         const h = GripCore.hold(S.figure.report, hand.side, seatHand(hand.side), { P: pp.P, handle: idx, tris, faces: pp.faces }, recipe, window.MeshGripTable, { clicked: isClick, set });
         r = h.seat; S.prop.held = { side: hand.side, pose: h.pose, misses: h.misses, repairs: h.repairs, notes: h.notes, set: set ? Object.assign({}, set) : {} };
       } else r = PropCore.seat(seatHand(hand.side), pp.P, idx, recipe, { clicked: isClick, faces: pp.faces });
+      if (tooSmall) r.report.tooBig = true;
       const M = new THREE.Matrix4().fromArray(r.M).multiply(g.matrixWorld); M.decompose(g.position, g.quaternion, g.scale); g.updateMatrixWorld(true);
       S.prop.seatReport = r.report; S.prop.recipe = recipe.id;
     } else { const handle = propHandle().centre; g.position.add(hand.palm.clone().sub(handle)); g.updateMatrixWorld(true); }
@@ -332,7 +355,7 @@
   }
   function showProp() {
     const p = S.prop, el = $("propStatus");
-    showTwo(); if (!p) { el.textContent = "No prop yet. Open one, or drop it on the view."; $("propBeside").disabled = true; updateExport(); return; }
+    showTwo(); showIndex(); if (!p) { el.textContent = "No prop yet. Open one, or drop it on the view."; $("propBeside").disabled = true; updateExport(); return; }
     const named = propHandle().named, rec = propRecipe(), sr = p.seat && p.seatReport;
     const how = sr ? (sr.from === "piece" ? "Held by its Handle piece." : sr.from === "click" ? "Held where you clicked." : sr.sure ? "No Handle piece: held by " + sr.why + "." : "")
       : named ? "Held by its Handle piece." : "No Handle piece: held by its middle for now.";
@@ -383,7 +406,7 @@
     const misses = p.misses || [];
     if (p.fit) {
       const on = PoseCore.FINGERS.filter(f => p.fit.touch[f]).map(f => NAMES[f].toLowerCase());
-      if (!misses.length && !(p.notes || []).length) line += " Held. All fingers touch.";
+      if (!misses.length && !(p.notes || []).length) line += p.stops && p.stops.index === "at the trigger" ? " Held, with the index finger at the trigger." : " Held. All fingers touch.";
       line += on.length ? " Touching the prop: " + on.join(", ") + "." : " No finger reaches the prop.";
       if ((p.repairs || []).length) line += " " + p.repairs.join(", and ") + ".";
     }
@@ -457,6 +480,7 @@
   function gripJson() {
     const out = PoseCore.describe(S.figure.report, S.pose);
     if (S.prop && S.prop.seat) out.prop = { name: S.prop.name, hand: S.prop.seat.side, node: "grip_" + S.prop.seat.side, seat: S.prop.seat.local.toArray() };
+    if (out.prop && S.prop.seatReport && S.prop.seatReport.indexAt) out.prop.index_finger = S.prop.seatReport.indexAt;
     return out;
   }
 
@@ -464,7 +488,7 @@
   function snap() { return { prop: S.prop ? { m: S.prop.object.matrix.clone(), seat: S.prop.seat ? { side: S.prop.seat.side, local: S.prop.seat.local.clone() } : null, report: S.prop.seatReport || null, clickAt: S.prop.clickAt || null } : null, pose: S.pose ? { r: S.pose.r, l: S.pose.l } : null, two: S.two || null }; }
   function restore(x) {
     if (!x) return; S.two = x.two || null; S.twoNote = null;
-    if (S.prop && x.prop) { x.prop.m.decompose(S.prop.object.position, S.prop.object.quaternion, S.prop.object.scale); S.prop.object.updateMatrixWorld(true); S.prop.seat = x.prop.seat; S.prop.seatReport = x.prop.report; S.prop.clickAt = x.prop.clickAt; showProp(); }
+    if (S.prop && x.prop) { x.prop.m.decompose(S.prop.object.position, S.prop.object.quaternion, S.prop.object.scale); S.prop.object.updateMatrixWorld(true); S.prop.seat = x.prop.seat; S.prop.seatReport = x.prop.report; S.prop.clickAt = x.prop.clickAt; if (x.prop.report && x.prop.report.indexAt) S.prop.indexAt = x.prop.report.indexAt; showProp(); }
     if (x.pose && S.figure) { S.pose = { r: x.pose.r, l: x.pose.l }; applyPose(); drawHands(); showPose(); }
     updateExport(); remember(); kick();
   }
@@ -596,7 +620,7 @@
     await openFigure(new File([w.figure.bytes], w.figure.name));
     if (w.prop) {
       await openProp(new File([w.prop.bytes], w.prop.name), w.prop.handle ? new File([w.prop.handle.bytes], w.prop.handle.name) : null); S.undo = []; updateUndo();
-      S.prop.label = w.prop.label || undefined; S.prop.clickAt = w.prop.clickAt || null; S.prop.seatReport = w.prop.report || null; S.prop.recipe = w.prop.report && w.prop.report.recipe || undefined;
+      S.prop.label = w.prop.label || undefined; S.prop.clickAt = w.prop.clickAt || null; S.prop.seatReport = w.prop.report || null; S.prop.recipe = w.prop.report && w.prop.report.recipe || undefined; S.prop.indexAt = w.prop.report && w.prop.report.indexAt || undefined;
       new THREE.Matrix4().fromArray(w.prop.m).decompose(S.prop.object.position, S.prop.object.quaternion, S.prop.object.scale); S.prop.object.updateMatrixWorld(true);
       S.prop.seat = w.prop.seat ? { side: w.prop.seat.side, local: new THREE.Matrix4().fromArray(w.prop.seat.local) } : null; showProp(); kick();
     }
