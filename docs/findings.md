@@ -257,3 +257,8 @@ Also found:
     its back edge sits in the palm: 7.3 mm on average, the thumb forward along the side, still nothing deeper than 2.5 mm.
     Approved by the owner on 21 Dec and in the page since, with a button for each place of the index finger; the hold
     counts only if every finger and the thumb are on the grip and the index finger is where it was asked to be (`fits`).
+    Shields (21 Dec): the same fist. The palm is cleared of the handle alone (cleared of the plate too, the search pushed the
+    handle 2 cm out of the hand). The strap shield is turned the least that keeps its back off the fist and forearm: 12
+    degrees on the man, 6 to 8 on the boy; 5.5 cm from the handle's middle to the back is 1.6 mm short for the man. The buckler of note 18
+    is solved: its boss is an open shell, whose hollow a ray count takes for solid, so pieces with a wide open rim are not
+    counted. `tobb_palm.glb`'s arm weights add up to as much as 1.3, so the forearm's points are brought back to their share.

@@ -208,7 +208,7 @@
   // the prop's grip recipe: by its label (the shared labels.js) or the name it came with
   function propRecipe() {
     const p = S.prop, T = window.MeshGripTable; if (!p || !T) return null;
-    const h = window.MeshLabels && MeshLabels.heldByName(p.label || p.name.replace(/\.[^.]+$/, ""));
+    const nm = (p.label || p.name.replace(/\.[^.]+$/, "")).replace(/buckler/i, "Shield"), h = window.MeshLabels && MeshLabels.heldByName(nm); // (a buckler is a shield; the shared labels only know "Shield")
     return h ? T.recipes.find(r => r.id === h[1] && r.seat) || null : null;
   }
   // the prop's world points, and which of them are its Handle piece
@@ -314,7 +314,7 @@
       // still misses is named finger by finger. Fingers set by hand on this hand stay as they were set
       // hands stage 6 (the owner's approved sword, 16 Dec): on the new hands (the palm's two bones) the sword is held in
       // the fist along the palm's knuckle creases (fist_core.js); the hammer's thick handle (17 Dec) and a spear carried in
-      // one hand the same fist; a pistol high in the web of the hand with the thumb forward (the owner's yes, 21 Dec);
+      // one hand the same fist, and a shield's handle; a pistol high in the web of the hand with the thumb forward (the owner's yes, 21 Dec);
       // other grips and older figures keep the grip below
       const fistOn = window.FistCore && !S.noFist && FistCore.ready(S.figure.report, hand.side); let pistol = null, tooSmall = false;
       if (recipe.id === "pistol" && fistOn && idx) {
@@ -325,6 +325,12 @@
       if (pistol) {
         r = { M: pistol.M, report: { from: isClick ? "click" : "piece", sure: true, why: "", scale: 1, thick: pistol.thick, fist: true, indexAt: pistol.how } };
         S.prop.held = { side: hand.side, pose: pistol.pose, misses: [], repairs: [], notes: [], set: {} };
+      } else if (recipe.id === "shield" && fistOn && idx) {
+        // a shield: the same fist on its handle, its plate along the forearm (held by its middle: square to it, before the fist)
+        const tris = []; for (const i of pp.faces) tris.push(pp.P[i * 3], pp.P[i * 3 + 1], pp.P[i * 3 + 2]);
+        const fh = FistCore.hold(S.figure.report, hand.side, { P: pp.P, handle: idx, tris }, { shield: true }), past = fh.shield && fh.shield.past || 0;
+        r = { M: fh.M, report: { from: isClick ? "click" : "piece", sure: true, why: "", scale: 1, thick: fh.thick, fist: true } };
+        S.prop.held = { side: hand.side, pose: fh.pose, misses: [], repairs: [], notes: past > 0.004 ? [{ text: "The handle is " + Math.ceil(past * 1000) + " mm too close to the shield's back for this hand, so the back of the hand goes into it. Move the handle out that far." }] : [], set: {} };
       } else if ((recipe.id === "sword" || recipe.id === "staff") && window.FistCore && !S.noFist && FistCore.ready(S.figure.report, hand.side)) {
         const tris = []; for (const i of pp.faces) tris.push(pp.P[i * 3], pp.P[i * 3 + 1], pp.P[i * 3 + 2]);
         const fh = FistCore.hold(S.figure.report, hand.side, { P: pp.P, handle: idx, tris });
