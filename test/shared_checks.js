@@ -16,7 +16,7 @@ for (const [sha, file] of pins) {
 check("every shared file matches its pin (" + pins.length + " files)", !bad.length, bad.join(", "));
 const sis = process.env.SISTERS || path.join(DIR, "..");
 const find = name => { try { const d = fs.readdirSync(sis).find(x => x.toLowerCase() === name.toLowerCase()); return d ? path.join(sis, d) : null; } catch (e) { return null; } };
-for (const home of ["MeshTailor", "Meshshears"]) {
+for (const home of ["MeshTailor", "Meshshears", "MeshPoses"]) {
   const d = find(home); if (!d) { console.log("SKIP " + home + " is not beside this folder (set SISTERS=<folder> to compare)"); continue; }
   const diff = pins.filter(([, f]) => fs.existsSync(path.join(d, f)) && !fs.readFileSync(path.join(d, f)).equals(fs.readFileSync(path.join(DIR, f)))).map(p => p[1]);
   check("the same files in " + home + " are byte for byte the same", !diff.length, diff.join(", "));

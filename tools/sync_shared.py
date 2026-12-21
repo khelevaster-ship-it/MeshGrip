@@ -1,11 +1,11 @@
 """Copies the files MeshGrip shares with its sister tools from their home repos, then writes test/shared_pins.txt (a
-SHA-256 for each). A shared file is changed only in its home repo, synced here, and re-pinned in all three tools in the
-same piece of work (AGENTS.md).   python3 -I tools/sync_shared.py <folder holding MeshTailor and Meshshears clones>"""
+SHA-256 for each). A shared file is changed only in its home repo, synced here, and re-pinned in every tool in the
+same piece of work (AGENTS.md).   python3 -I tools/sync_shared.py <folder holding the sister repos' clones>"""
 import hashlib, os, shutil, sys
 SHARED = {  # file: home repo
     "style.css": "MeshTailor", "pin_notes.js": "MeshTailor", "coi-serviceworker.js": "MeshTailor", "skeleton_rules.json": "MeshTailor", "SKELETON.md": "MeshTailor",
     "vendor/three.min.js": "MeshTailor", "vendor/GLTFLoader.js": "MeshTailor", "vendor/OBJLoader.js": "MeshTailor", "vendor/MTLLoader.js": "MeshTailor",
-    "labels.js": "MeshTailor",
+    "labels.js": "MeshTailor", "suite.js": "MeshTailor", "suite.css": "MeshTailor", "pipeline_core.js": "MeshPoses", "test/bar_page_checks.js": "MeshTailor",
     "vendor/FBXLoader.js": "MeshTailor", "vendor/STLLoader.js": "MeshTailor", "vendor/PLYLoader.js": "MeshTailor", "vendor/NURBSCurve.js": "MeshTailor",
     "vendor/NURBSUtils.js": "MeshTailor", "vendor/fflate.min.js": "MeshTailor", "vendor/GLTFExporter.js": "MeshTailor",
 }

@@ -85,6 +85,8 @@ Every feature has automatic checks, and each check is proven by breaking its fea
 | Reading the file's own bytes (eight weights as stored; a file written back reads the same) | `node test/glb_checks.js` | 9 pass; 1 break fails |
 | The skeleton, the hands, the finger chains, mittens, and every refusal | `node test/skeleton_checks.js` | 24 pass; 3 breaks each fail |
 | Skinning with all eight weights matches an independent reference (numpy, `tools/skin_ref.py`) | `node test/skin_checks.js` | 3 pass; 3 breaks each fail |
+| The bar with the five tools (order, links, this tool's step, one line, phone, no key or mouse taken) | `node test/bar_page_checks.js` | 15 pass; 7 breaks each fail |
+| A zip that has been through the tools (pipeline.json names the figure; its steps ticked and kept; a newer tool's zip refused) | `node test/pipeline_page_checks.js` | 6 pass; 5 breaks each fail |
 | The files shared with MeshTailor and MeshShears are the same, byte for byte (the shared labels, `labels.js`, among them) | `node test/shared_checks.js` | 3 pass; 1 break fails |
 | A dropped zip sorted by the shared labels: held items each with its Handle, worn pieces left out | `node test/held_checks.js` | 4 pass; 1 break fails |
 | Export: the figure's file copied through, the prop added on the hand bone, unskinned and separate | `node test/export_checks.js` | 27 pass; 6 breaks each fail |
