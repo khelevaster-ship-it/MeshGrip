@@ -13,6 +13,7 @@
   const NAMES = { thumb: "Thumb", index: "Index", middle: "Middle", ring: "Ring", pinky: "Little" };
 
   /* ---------- renderer and scene (Y is up), the same as MeshTailor ---------- */
+  Suite.mount({ tool: "meshgrip" });   // the bar with the five tools (suite.js)
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputEncoding = THREE.sRGBEncoding;
@@ -85,7 +86,7 @@
         S.figure.bones = new Map(); report.skel.names.forEach((n, j) => { const b = byName.get(n); if (b) { b.userData.restQ = b.quaternion.clone(); S.figure.bones.set(j, b); } });
       }
     } catch (e) { /* the card still says what is wrong with the file */ }
-    frameFigure(); showReport(); applyPose(); drawHands(); showPose(); if (S.prop) { besideFigure(true); showProp(); }
+    showSteps(report.ok ? stepsOf(report.g) : []); frameFigure(); showReport(); applyPose(); drawHands(); showPose(); if (S.prop) { besideFigure(true); showProp(); }
     $("empty").hidden = true; $("app").classList.remove("nomodel");
     S.figure.done = true; hideLoading(); firstGuide(); kick(800); remember();
     return report;
@@ -519,7 +520,7 @@
     rememberTimer = setTimeout(async () => {
       try {
         const db = await idb(), t = db.transaction("work", "readwrite");
-        t.objectStore("work").put({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, prop: S.prop ? { name: S.prop.name, bytes: S.prop.bytes, handle: S.prop.handleFile || null, label: S.prop.label || null, clickAt: S.prop.clickAt || null, report: S.prop.seatReport ? JSON.parse(JSON.stringify(S.prop.seatReport)) : null, m: S.prop.object.matrix.toArray(), seat: S.prop.seat ? { side: S.prop.seat.side, local: S.prop.seat.local.toArray() } : null } : null, pose: S.pose ? { r: S.pose.r && S.pose.r.recipe, l: S.pose.l && S.pose.l.recipe } : null, at: Date.now() }, "last");
+        t.objectStore("work").put({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, steps: S.steps, prop: S.prop ? { name: S.prop.name, bytes: S.prop.bytes, handle: S.prop.handleFile || null, label: S.prop.label || null, clickAt: S.prop.clickAt || null, report: S.prop.seatReport ? JSON.parse(JSON.stringify(S.prop.seatReport)) : null, m: S.prop.object.matrix.toArray(), seat: S.prop.seat ? { side: S.prop.seat.side, local: S.prop.seat.local.toArray() } : null } : null, pose: S.pose ? { r: S.pose.r && S.pose.r.recipe, l: S.pose.l && S.pose.l.recipe } : null, at: Date.now() }, "last");
         await new Promise(r => { t.oncomplete = r; t.onerror = r; }); S.savedAt = Date.now();
       } catch (e) { /* a private window: nothing is kept, and nothing breaks */ }
     }, 400);
@@ -527,7 +528,7 @@
   async function recall() { try { const db = await idb(); return await new Promise(res => { const q = db.transaction("work").objectStore("work").get("last"); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } }
   async function resume() {
     const w = await recall(); if (!w || !w.figure) { toast("Nothing was kept in this browser.", 2500); return; }
-    await openFigure(new File([w.figure.bytes], w.figure.name));
+    await openFigure(new File([w.figure.bytes], w.figure.name)); if (w.steps) showSteps(w.steps);
     if (w.prop) {
       await openProp(new File([w.prop.bytes], w.prop.name), w.prop.handle ? new File([w.prop.handle.bytes], w.prop.handle.name) : null); S.undo = []; updateUndo();
       S.prop.label = w.prop.label || undefined; S.prop.clickAt = w.prop.clickAt || null; S.prop.seatReport = w.prop.report || null; S.prop.recipe = w.prop.report && w.prop.report.recipe || undefined;
@@ -659,11 +660,13 @@
   // opens, then the first held item with its Handle; worn pieces stay out (they are fitted in MeshTailor)
   async function openZip(f) {
     let ent; try { ent = fflate.unzipSync(new Uint8Array(await f.arrayBuffer())); } catch (e) { toast("That zip could not be opened.", 4000); return null; }
+    const pipe = PipelineCore.read(ent); if (!pipe.ok) { toast(pipe.say, 7000); return null; }
+    if (pipe.figure) for (const n of Object.keys(ent)) if (/\.glb$/i.test(n) && n !== pipe.figure && isRigged(ent[n])) delete ent[n];   // pipeline.json says which file is the figure
     const files = {}; for (const n in ent) if (!/\/$/.test(n)) files[n.split("/").pop()] = new File([ent[n]], n.split("/").pop());
     const entries = []; for (const n in files) entries.push({ name: n, figure: /\.glb$/i.test(n) && await hasBones(files[n]) });
     let joins = []; const jn = Object.keys(files).find(n => /\.joins\.json$/i.test(n)); if (jn) { try { joins = JSON.parse(await files[jn].text()).joins || []; } catch (e) {} }
     const r = HeldCore.sortPieces(entries, joins); let done = null;
-    if (r.figure) done = await openFigure(files[r.figure]);
+    if (r.figure) { done = await openFigure(files[r.figure]); if (pipe.manifest) showSteps((pipe.manifest.steps || []).map(s => s.id)); }
     const it = r.items[0]; if (it) { await openProp(files[it.name], it.handle ? files[it.handle] : null); S.prop.label = it.label; S.prop.grip = it.grip; }
     const nm = n => n.replace(/\.[^.]+$/, "").replace(/^.*?_(?=[^_]+$)/, "");
     toast((it ? "Opened " + it.label + (it.handle ? " with its handle" : "") + "." : "No held item in that zip (a Sword, Cup...: label it in MeshShears).") +
@@ -671,7 +674,11 @@
       (r.worn.length ? " Left out as worn (fitted in MeshTailor): " + r.worn.map(nm).join(", ") + "." : "") + (r.loose.length ? " A handle with no item: " + r.loose.map(nm).join(", ") + "." : ""), 7000);
     return done || (it && S.prop) || null;
   }
-  async function hasBones(f) { try { const g = GlbCore.parse(new Uint8Array(await f.arrayBuffer())); return !!(g.json.skins && g.json.skins.length); } catch (e) { return false; } }
+  function isRigged(bytes) { try { const g = GlbCore.parse(bytes); return !!(g.json.skins && g.json.skins.length); } catch (e) { return false; } }
+  async function hasBones(f) { return isRigged(new Uint8Array(await f.arrayBuffer())); }
+  // the steps this figure has been through, ticked in the bar at the top (suite.js); a file that doesn't say: Dress, when it wears something
+  function showSteps(list) { S.steps = list; Suite.setDone(list); }
+  function stepsOf(g) { return new Set(GlbCore.skinnedMeshes(g).map(m => m.node)).size > 1 ? ["dress"] : []; }
   async function openFiles(files) {
     let done = null;
     for (const f of files) {
@@ -704,7 +711,7 @@
       if (!(window.MeshGripTestModel && window.MeshGripTestModel["tobb_dressed.glb"])) await testScript("test_model/tobb_dressed.js");
       if (!(window.MeshGripTestModel && window.MeshGripTestModel["test_sword.glb"])) await testScript("test_model/test_sword.js");
       const bytesOf = n => { const b = atob(window.MeshGripTestModel[n]), u8 = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u8[i] = b.charCodeAt(i); return u8; };
-      const r = await openFigure(new File([bytesOf("tobb_dressed.glb")], "tobb_dressed.glb"));
+      const r = await openFigure(new File([bytesOf("tobb_dressed.glb")], "tobb_dressed.glb")); showSteps(["cut", "dress"]);
       await openProp(new File([bytesOf("test_sword.glb")], "test_sword.glb")); S.undo = []; updateUndo();
       return r;
     } catch (e) { hideLoading(); toast((e && e.message) || "The test model could not be loaded.", 6000); return null; }

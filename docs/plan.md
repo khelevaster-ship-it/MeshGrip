@@ -636,7 +636,7 @@ Each stage ends with all earlier checks still passing, the README Proof table up
 
 ### Stage 9: failure sweep, guide and release (6 to 8 hours)
 
-- **Builds:** every row of section 12 run on its fixture and fixed where it fails; Save project and reopen; GUIDE.md, README.md with the Proof table, AGENTS.md, THIRD_PARTY.md; the final test model (Tobb and his prop); sister links in all three top bars; the phone layout.
+- **Builds:** every row of section 12 run on its fixture and fixed where it fails; Save project and reopen; GUIDE.md, README.md with the Proof table, AGENTS.md, THIRD_PARTY.md; the final test model (Tobb and his prop); the shared top bar (suite.js, done 21 Dec); the phone layout.
 - **Checks:** all of them, plus one named check for each row of section 12.
 - **Breaks:** one for each row.
 - **You see:** the finished page from Load the test model to an exported file, on a computer and a phone.
