@@ -673,6 +673,7 @@
   function clipKeys(body, turns) {
     const skel = body.skel, json = body.g.json, out = [];
     for (const [j, T] of turns) {
+      if (/_twist_|^h_/.test(skel.names[j])) continue; // (turned for the page's own look; the game works these out)
       const node = skel.nodes[j], L = G.nodeLocal(json.nodes[node]);
       out.push({ node, bone: skel.names[j], rotation: quatOf(BRK === "clipframe" ? G.mul(T, L) : G.mul(L, T)) });
     }

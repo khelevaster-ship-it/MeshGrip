@@ -74,7 +74,7 @@
     const t0 = performance.now(), report = HandCore.readBody(bytes, rules());
     S.readMs = performance.now() - t0;
     clearFigure();
-    S.figure = { name: file.name, bytes, report, object: null, bones: new Map() }; S.pose = { r: null, l: null };
+    S.figure = { name: file.name, bytes, report, object: null, bones: new Map() }; S.pose = { r: null, l: null }; S.two = null; S.twoNote = null;
     $("modelInfo").textContent = file.name;
     try {
       const gltf = await new Promise((res, rej) => new THREE.GLTFLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "", res, rej));
@@ -172,6 +172,7 @@
     let handleKept = null;
     if (handle) { try { const hb = new Uint8Array(await handle.arrayBuffer()), h = await loadObject(handle.name, hb); handleKept = { name: handle.name, bytes: hb }; h.name = "Handle"; h.traverse(o => { if (o.isMesh && !/handle|hilt|grip|haft/i.test(o.name)) o.name = "Handle"; }); g.add(h); } catch (e) { toast("Its handle could not be opened, so the hand goes to the middle of the item.", 4000); } }
     object.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.userData.prop = true; if (o.isSkinnedMesh) o.bindMode = "detached"; } });
+    if (S.two) dropTwo(); S.twoNote = null;
     while (props.children.length) props.remove(props.children[0]);
     props.add(g); S.prop = { name: file.name, bytes, object: g, seat: null, handleFile: handleKept };
     pushUndo(); besideFigure(true); showProp(); remember(); kick();
@@ -243,15 +244,58 @@
     const el = r.skel.names.indexOf(side === "r" ? "lowerarm_r" : "lowerarm_l");
     return { wrist: at(rep.hand), elbow: el >= 0 ? at(el) : null, indexTip: rep.tips.index ? rep.tips.index.at : null, middleTip: rep.tips.middle ? rep.tips.middle.at : null, index: at(rep.chains.index[0]), middle: at(rep.chains.middle[0]), pinky: at(rep.chains.pinky[0]), normal: sh.normal, palmSkin: rep.palmSkin, side };
   }
+  /* ---------- two hands on a spear or a staff (reach_core.js) ---------- */
+  const canTwo = () => { const p = S.prop, rec = p && p.seat && propRecipe(), r = S.figure && S.figure.report; return !!(rec && rec.id === "staff" && window.ReachCore && r && r.ok && !S.noTwo && ReachCore.ready(r)); };
+  const sideTurns = (turns, side) => { const names = S.figure.report.skel.names; return new Map([...turns].filter(([j]) => names[j].endsWith("_" + side))); };
+  // the prop drawn where the first hand now is (its place on the hand bone never changes)
+  function propToHand(turns) {
+    const r = S.figure.report, W = HandCore.poseWorlds(r.skel, PoseCore.turnsArray(r.skel, turns || new Map())), g = S.prop.object;
+    new THREE.Matrix4().fromArray(W[r.hands[S.prop.seat.side].hand]).multiply(S.prop.seat.local).decompose(g.position, g.quaternion, g.scale); g.updateMatrixWorld(true);
+  }
+  function showTwo() {
+    const on = canTwo(); $("twoHands").hidden = !on; if (!on) return;
+    $("twoBtn").setAttribute("aria-pressed", String(!!S.two)); $("twoBtn").textContent = S.two ? "Hold it in one hand" : "Hold it in two hands";
+    $("elbowRow").hidden = !S.two; if (S.two) $("elbow").value = S.two.asked;
+    const t = S.two && S.two.result;
+    $("twoStatus").textContent = t ? "Held in both hands, " + Math.round(t.gap * 100) + " cm apart." + (t.slid > 0.001 ? " The " + SIDE_NAME[t.off.side] + " hand was moved " + Math.round(t.slid * 100) + " cm nearer, to where it reaches." : "") +
+      (t.elbow !== S.two.asked ? " The elbow stops here: further, the wrist would bend too far." : "") : S.twoNote ? S.twoNote.message : "";
+  }
+  function setTwo(result, asked) {
+    S.two = { result, asked }; for (const s of ["r", "l"]) { const p = result.hold[s].pose; S.pose[s] = { recipe: "staff", turns: sideTurns(result.turns, s), bends: p.bends, stops: p.stops, fit: p.fit, misses: [], repairs: [], notes: [], set: {} }; }
+    propToHand(result.turns); applyPose(); drawHands(); showPose(); showTwo(); updateExport(); kick();
+  }
+  async function holdTwo(asked) {
+    if (!canTwo() || S.two) return; pushUndo(); showLoading("The other hand reaches for it… (about 15 seconds)"); await new Promise(res => setTimeout(res, 30));
+    const t0 = performance.now(); propToHand(null); const pp = propPoints(), side = S.prop.seat.side, tris = []; for (const i of pp.faces) tris.push(pp.P[i * 3], pp.P[i * 3 + 1], pp.P[i * 3 + 2]);
+    let r = null; try { r = ReachCore.twoHand(S.figure.report, side, { P: pp.P, handle: S.prop.handleIdx || (pp.handle.length >= 8 ? pp.handle : null), tris }, { elbow: asked || 0 }); } catch (e) { r = { ok: false, message: "The second hand could not be worked out for this prop. Held in one hand." }; }
+    // the second point, kept on the prop whether or not the hand gets there
+    if (r.grip2) S.prop.grip2 = new THREE.Vector3().fromArray(r.grip2).applyMatrix4(S.prop.object.matrixWorld.clone().invert());
+    S.twoMs = performance.now() - t0; hideLoading();
+    if (r.ok) setTwo(r, asked || 0); else { S.twoNote = r; showTwo(); }
+    remember(); return r;
+  }
+  // back to one hand: both arms as they came, the first hand's own grip
+  function holdOne() {
+    if (!S.two) return; const side = S.prop.seat.side; S.two = null; S.twoNote = null; S.pose = { r: null, l: null }; propToHand(null);
+    if (S.prop.held && S.prop.held.side === side) closeOn(side); else { const h = handPlaces().find(x => x.side === side); if (h) { seatIn(h); closeOn(side); } }
+    applyPose(); drawHands(); showPose(); showProp(); remember();
+  }
+  function dropTwo() { if (!S.two) return; S.two = null; S.pose = { r: null, l: null }; applyPose(); drawHands(); showPose(); }
+  function setElbow(deg) { if (!S.two) return; const base = S.two.result; setTwo(ReachCore.elbowTo(base, deg), deg); }
+  $("twoBtn").addEventListener("click", () => { if (S.two) { pushUndo(); holdOne(); } else holdTwo(0); });
+  $("elbow").addEventListener("pointerdown", () => pushUndo()); $("elbow").addEventListener("keydown", e => { if (/^(Arrow|Home|End|Page)/.test(e.key)) pushUndo(); });
+  $("elbow").addEventListener("input", e => setElbow(+e.target.value)); $("elbow").addEventListener("change", () => remember());
+
   // put the prop in a hand. With a recipe (stage 5): turned so its handle lies on the measured line across the palm,
   // working end out past the index side, the hand at the handle, resting on the palm's skin. With none: its handle's
   // centre on the palm, turned as it is (break seatpage: always the plain seat)
   function seatIn(hand, clicked) {
-    const g = S.prop.object, recipe = propRecipe(); S.prop.seatReport = null;
+    const g = S.prop.object, recipe = propRecipe(); S.prop.seatReport = null; S.two = null; S.twoNote = null;
     if (recipe && !S.noSeat && window.PropCore) {
       const pp = propPoints(); let idx = pp.handle.length >= 8 ? pp.handle : null;
       if (clicked) idx = PropCore.handleAt(pp.P, clicked, seatHand(hand.side).palmSkin.length ? PropCore.palmFrame(seatHand(hand.side)).L : 0.09);
       else if (!idx && S.prop.clickAt) idx = PropCore.handleAt(pp.P, S.prop.clickAt, PropCore.palmFrame(seatHand(hand.side)).L);
+      S.prop.handleIdx = idx;
       const isClick = !!(clicked || (!pp.handle.length && S.prop.clickAt)); let r; S.prop.held = null;
       // stage 7: seat and close together, with the automatic repairs (slide along the handle, turn a round handle); what
       // still misses is named finger by finger. Fingers set by hand on this hand stay as they were set
@@ -288,7 +332,7 @@
   }
   function showProp() {
     const p = S.prop, el = $("propStatus");
-    if (!p) { el.textContent = "No prop yet. Open one, or drop it on the view."; $("propBeside").disabled = true; updateExport(); return; }
+    showTwo(); if (!p) { el.textContent = "No prop yet. Open one, or drop it on the view."; $("propBeside").disabled = true; updateExport(); return; }
     const named = propHandle().named, rec = propRecipe(), sr = p.seat && p.seatReport;
     const how = sr ? (sr.from === "piece" ? "Held by its Handle piece." : sr.from === "click" ? "Held where you clicked." : sr.sure ? "No Handle piece: held by " + sr.why + "." : "")
       : named ? "Held by its Handle piece." : "No Handle piece: held by its middle for now.";
@@ -320,7 +364,7 @@
   }
   async function setPose(side, recipe) {
     const r = S.figure && S.figure.report; if (!r || !r.ok || r.hands[side].mitten) return;
-    pushUndo();
+    pushUndo(); if (S.two) holdOne();
     if (recipe === "fist") { showLoading("Closing the " + SIDE_NAME[side] + " hand…"); await new Promise(res => setTimeout(res, 20)); }
     const t0 = performance.now(); S.pose[side] = computePose(side, recipe); S.poseMs = performance.now() - t0;
     hideLoading(); applyPose(); drawHands(); showPose(); updateExport(); remember();
@@ -417,9 +461,9 @@
   }
 
   /* ---------- undo (Ctrl+Z, Ctrl+Y: MeshTailor's keys) ---------- */
-  function snap() { return { prop: S.prop ? { m: S.prop.object.matrix.clone(), seat: S.prop.seat ? { side: S.prop.seat.side, local: S.prop.seat.local.clone() } : null, report: S.prop.seatReport || null, clickAt: S.prop.clickAt || null } : null, pose: S.pose ? { r: S.pose.r, l: S.pose.l } : null }; }
+  function snap() { return { prop: S.prop ? { m: S.prop.object.matrix.clone(), seat: S.prop.seat ? { side: S.prop.seat.side, local: S.prop.seat.local.clone() } : null, report: S.prop.seatReport || null, clickAt: S.prop.clickAt || null } : null, pose: S.pose ? { r: S.pose.r, l: S.pose.l } : null, two: S.two || null }; }
   function restore(x) {
-    if (!x) return;
+    if (!x) return; S.two = x.two || null; S.twoNote = null;
     if (S.prop && x.prop) { x.prop.m.decompose(S.prop.object.position, S.prop.object.quaternion, S.prop.object.scale); S.prop.object.updateMatrixWorld(true); S.prop.seat = x.prop.seat; S.prop.seatReport = x.prop.report; S.prop.clickAt = x.prop.clickAt; showProp(); }
     if (x.pose && S.figure) { S.pose = { r: x.pose.r, l: x.pose.l }; applyPose(); drawHands(); showPose(); }
     updateExport(); remember(); kick();
@@ -438,15 +482,34 @@
     const bytes = await new Promise((res, rej) => { try { new THREE.GLTFExporter().parse(g, r => res(new Uint8Array(r)), { binary: true }); } catch (e) { rej(e); } });
     return GlbCore.parse(bytes);
   }
-  async function exportBytes() {
+  // the second hand's place on the prop, from the grip point (the socket): an empty node there, turned as the second
+  // hand's bone is, and in grip.json how far that bone is from it
+  function secondPoint(socket) {
+    const p = S.prop; if (!p || !p.seat || !p.grip2 || !canTwo()) return null;
+    const at = p.grip2.clone().applyMatrix4(p.seat.local).applyMatrix4(socket.clone().invert()), M = new THREE.Matrix4().setPosition(at), r = S.figure.report, off = p.seat.side === "r" ? "l" : "r";
+    const j = { node: "grip_off", bone: r.skel.names[r.hands[off].hand], held: !!S.two, location_m: at.toArray().map(x => Math.round(x * 1e6) / 1e6) };
+    if (S.two) { const W = HandCore.poseWorlds(r.skel, PoseCore.turnsArray(r.skel, allTurns())), m = s => new THREE.Matrix4().fromArray(W[r.hands[s].hand]), H = m(p.seat.side).multiply(socket).invert().multiply(m(off)), q = new THREE.Quaternion(), b = new THREE.Vector3();
+      H.decompose(b, q, new THREE.Vector3()); M.compose(at, q, new THREE.Vector3(1, 1, 1)); j.rotation_xyzw = q.toArray().map(x => Math.round(x * 1e7) / 1e7);
+      j.bone_from_node_m = b.applyMatrix4(M.clone().invert()).toArray().map(x => Math.round(x * 1e6) / 1e6);
+      j.how = "Attach nothing here: reach with the arm. Put " + j.bone + " at bone_from_node_m from the prop's grip_off node, in that node's own axes, turned as it is."; }
+    else j.how = "The second hand's place on the shaft, for your game's own reach. This file holds the prop in one hand.";
+    return { matrix: M, json: j };
+  }
+  function secondOnProp(local) { const s = secondPoint(new THREE.Matrix4().extractRotation(S.prop.seat.local)); return s ? [{ name: "grip_off", matrix: local.clone().invert().multiply(new THREE.Matrix4().extractRotation(S.prop.seat.local)).multiply(s.matrix).toArray() }] : []; }
+  // the figure's file with the prop on its hand, no clip yet
+  async function figureWithProp() {
     const p = S.prop, r = S.figure.report; let bytes = S.figure.bytes;
     if (p && p.seat) {
       const h = handPlaces().find(x => x.side === p.seat.side);
       // the seat is kept against the hand bone; the prop's own file goes under it as it came (its inside places kept)
       const inner = p.object.children[0]; inner.updateMatrix();
       const local = p.seat.local.clone().multiply(/\.glb$/i.test(p.name) ? inner.matrix : new THREE.Matrix4());
-      bytes = GlbCore.graft(r.g, await propGlb(), { parent: h.bone, matrix: local.toArray(), name: "grip_" + p.seat.side }).bytes;
+      bytes = GlbCore.graft(r.g, await propGlb(), { parent: h.bone, matrix: local.toArray(), name: "grip_" + p.seat.side, points: secondOnProp(local) }).bytes;
     }
+    return bytes;
+  }
+  async function exportBytes() {
+    const r = S.figure.report, bytes = await figureWithProp();
     // the hand shapes: one clip, "grip", rotation keys on the finger bones that moved; the grip described in the extras
     const t = allTurns();
     return GlbCore.addClip(GlbCore.parse(bytes), { name: "grip", keys: t.size ? PoseCore.clipKeys(r, t).map(k => ({ node: k.node, rotation: k.rotation })) : [], extras: gripJson() });
@@ -464,17 +527,19 @@
       const h = handPlaces().find(x => x.side === p.seat.side), inner = p.object.children[0]; inner.updateMatrix();
       const innerM = /\.glb$/i.test(p.name) ? inner.matrix : new THREE.Matrix4(), place = p.seat.local.clone().multiply(innerM);
       // the socket: on the hand bone, at the handle's centre, turned as the prop is
-      const grip = propHandle().centre.clone().applyMatrix4(h.world.clone().invert());
+      const grip = propHandle().centre.clone().applyMatrix4(p.object.matrixWorld.clone().invert()).applyMatrix4(p.seat.local);
       const rot = new THREE.Quaternion(); p.seat.local.decompose(new THREE.Vector3(), rot, new THREE.Vector3());
       const socket = new THREE.Matrix4().compose(grip, rot, new THREE.Vector3(1, 1, 1));
+      const second = secondPoint(socket);
       const pg = await propGlb(), pbase = p.name.replace(/\.[^.]+$/, "");
-      files[pbase + "_seated.glb"] = GlbCore.seated(pg, socket.clone().invert().multiply(place).toArray(), pbase);
+      files[pbase + "_seated.glb"] = GlbCore.seated(pg, socket.clone().invert().multiply(place).toArray(), pbase, second ? [{ name: "grip_off", matrix: second.matrix.toArray() }] : []);
       const bone = r.skel.names[r.hands[p.seat.side].hand];
       json.socket = { name: "grip_" + p.seat.side, bone, prop: pbase + "_seated.glb",
         location_m: grip.toArray().map(x => Math.round(x * 1e6) / 1e6), location_cm: grip.toArray().map(x => Math.round(x * 1e4) / 100),
         rotation_xyzw: rot.toArray().map(x => Math.round(x * 1e7) / 1e7),
         how: "Add a socket named " + "grip_" + p.seat.side + " on " + bone + " at this place, in the bone's own axes, and attach " + pbase + "_seated.glb to it." };
-      files[base + "_with_prop.glb"] = GlbCore.addClip(GlbCore.parse(await exportBytes()), { name: "grip", keys, extras: json });
+      if (second) json.second_hand = second.json;
+      files[base + "_with_prop.glb"] = GlbCore.addClip(GlbCore.parse(await figureWithProp()), { name: "grip", keys, extras: json });
       files[base + "_gripped.glb"] = GlbCore.addClip(r.g, { name: "grip", keys, extras: json }); // again, now the extras carry the socket
     }
     files["grip.json"] = new TextEncoder().encode(JSON.stringify(json, null, 1));
@@ -489,6 +554,7 @@
       else if (/_with_prop\.glb$/.test(n)) L.push(n + ": the figure with the prop hung on its hand bone (for Blender and viewers; Unreal does not keep this).");
       else if (n === "grip.json") L.push("grip.json: the grip as data: each hand's shape and, with a prop, the socket.");
     }
+    if (json.second_hand) L.push("", "Two hands: the prop's file has an empty node, grip_off, where the second hand holds the shaft" + (json.second_hand.held ? ", and the clip turns both arms to it (only the main bones; the forearms' twist bones are left to your game's own rule, as in SKELETON.md)" : "; the clip holds it in one hand") + ". grip.json, second_hand, says where the hand bone goes.");
     if (json.socket) L.push("", "In Unreal: import " + names.find(n => /_gripped\.glb$/.test(n)) + " as a Skeletal Mesh and the prop as a Static Mesh, then " + json.socket.how.charAt(0).toLowerCase() + json.socket.how.slice(1) + " Location (cm): " + json.socket.location_cm.join(", ") + ".");
     return L.join("\n") + "\n";
   }
@@ -509,7 +575,7 @@
     hideLoading();
   });
   $("propOpen").addEventListener("click", () => $("modelInput").click());
-  $("propBeside").addEventListener("click", () => { if (!S.prop || !S.prop.seat) return; pushUndo(); besideFigure(true); showProp(); remember(); kick(); });
+  $("propBeside").addEventListener("click", () => { if (!S.prop || !S.prop.seat) return; pushUndo(); dropTwo(); besideFigure(true); showProp(); remember(); kick(); });
 
   /* ---------- kept in this browser: the figure, the prop and where it is ---------- */
   function idb() { return new Promise((res, rej) => { const q = indexedDB.open("meshgrip", 1); q.onupgradeneeded = () => q.result.createObjectStore("work"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
@@ -519,7 +585,7 @@
     rememberTimer = setTimeout(async () => {
       try {
         const db = await idb(), t = db.transaction("work", "readwrite");
-        t.objectStore("work").put({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, prop: S.prop ? { name: S.prop.name, bytes: S.prop.bytes, handle: S.prop.handleFile || null, label: S.prop.label || null, clickAt: S.prop.clickAt || null, report: S.prop.seatReport ? JSON.parse(JSON.stringify(S.prop.seatReport)) : null, m: S.prop.object.matrix.toArray(), seat: S.prop.seat ? { side: S.prop.seat.side, local: S.prop.seat.local.toArray() } : null } : null, pose: S.pose ? { r: S.pose.r && S.pose.r.recipe, l: S.pose.l && S.pose.l.recipe } : null, at: Date.now() }, "last");
+        t.objectStore("work").put({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, prop: S.prop ? { name: S.prop.name, bytes: S.prop.bytes, handle: S.prop.handleFile || null, label: S.prop.label || null, clickAt: S.prop.clickAt || null, report: S.prop.seatReport ? JSON.parse(JSON.stringify(S.prop.seatReport)) : null, m: S.prop.object.matrix.toArray(), seat: S.prop.seat ? { side: S.prop.seat.side, local: S.prop.seat.local.toArray() } : null, two: S.two ? { elbow: S.two.asked } : null } : null, pose: S.pose ? { r: S.pose.r && S.pose.r.recipe, l: S.pose.l && S.pose.l.recipe } : null, at: Date.now() }, "last");
         await new Promise(r => { t.oncomplete = r; t.onerror = r; }); S.savedAt = Date.now();
       } catch (e) { /* a private window: nothing is kept, and nothing breaks */ }
     }, 400);
@@ -534,7 +600,11 @@
       new THREE.Matrix4().fromArray(w.prop.m).decompose(S.prop.object.position, S.prop.object.quaternion, S.prop.object.scale); S.prop.object.updateMatrixWorld(true);
       S.prop.seat = w.prop.seat ? { side: w.prop.seat.side, local: new THREE.Matrix4().fromArray(w.prop.seat.local) } : null; showProp(); kick();
     }
-    if (w.pose && S.figure.report.ok) { for (const s of ["r", "l"]) { const held = S.prop && S.prop.seat && S.prop.seat.side === s && w.pose[s] === S.prop.recipe; S.pose[s] = computePose(s, w.pose[s], held ? { prop: { tris: propTris() } } : undefined); } applyPose(); drawHands(); showPose(); updateExport(); }
+    // the new hands' fist: made again as it was (and the second hand with it)
+    if (w.prop && w.prop.seat && w.prop.report && w.prop.report.fist && S.figure.report.ok) {
+      const h = handPlaces().find(x => x.side === w.prop.seat.side); besideFigure(true); seatIn(h, S.prop.clickAt || undefined); closeOn(h.side); if (w.prop.two) await holdTwo(w.prop.two.elbow);
+      const o = h.side === "r" ? "l" : "r"; if (!w.prop.two && w.pose && w.pose[o]) S.pose[o] = computePose(o, w.pose[o]); applyPose(); drawHands(); showProp(); showPose(); updateExport(); S.undo = []; updateUndo();
+    } else if (w.pose && S.figure.report.ok) { for (const s of ["r", "l"]) { const held = S.prop && S.prop.seat && S.prop.seat.side === s && w.pose[s] === S.prop.recipe; S.pose[s] = computePose(s, w.pose[s], held ? { prop: { tris: propTris() } } : undefined); } applyPose(); drawHands(); showPose(); updateExport(); }
   }
   $("resume").addEventListener("click", resume);
   recall().then(w => { if (w && w.figure) $("resume").hidden = false; });
@@ -582,7 +652,7 @@
   function propHit(cx, cy) { if (!S.prop) return null; const h = rayAt(cx, cy).intersectObject(S.prop.object, true).find(x => x.object.isMesh); return h || null; }
   function pickUp(hit, e) {
     pushUndo(); const g = S.prop.object, rc = rayAt(e.clientX, e.clientY);
-    if (S.prop.seat) openHand(S.prop.seat.side);
+    if (S.two) dropTwo(); else if (S.prop.seat) openHand(S.prop.seat.side);
     S.hold = { dist: hit.distance, offset: g.position.clone().sub(hit.point) }; S.prop.seat = null;
     $("holding").textContent = "Holding " + S.prop.name + ": click a hand to put it there, or anywhere to let go"; $("holding").hidden = false; void rc;
     showProp();
@@ -749,6 +819,6 @@
   /* ---------- start ---------- */
   resize(); placeCamera(); applyTheme(); requestAnimationFrame(frame);
   showProp(); updateUndo(); showPose();
-  window.__meshgripApi = { setByHand, automatic, dragTip, startDrag: (side, f) => { S.dragTip = { side, f }; }, openFigure, openProp, loadTestModel, pinNotes: () => pinNotes, camera, legend: LEGEND, rotateBy, orbit: () => S.orbit, handPlaces, exportBytes, exportFiles, seat: side => { const h = handPlaces().find(x => x.side === side); if (h && S.prop) { pushUndo(); seatIn(h); closeOn(side); showProp(); remember(); kick(); } }, undo, redo, resume, recall, setPose, pose: () => S.pose,
+  window.__meshgripApi = { holdTwo, holdOne, setElbow, setByHand, automatic, dragTip, startDrag: (side, f) => { S.dragTip = { side, f }; }, openFigure, openProp, loadTestModel, pinNotes: () => pinNotes, camera, legend: LEGEND, rotateBy, orbit: () => S.orbit, handPlaces, exportBytes, exportFiles, seat: side => { const h = handPlaces().find(x => x.side === side); if (h && S.prop) { pushUndo(); seatIn(h); closeOn(side); showProp(); remember(); kick(); } }, undo, redo, resume, recall, setPose, pose: () => S.pose,
     screenOf: v => { const p = v.clone().project(camera), r = canvas.getBoundingClientRect(); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; } };
 })();
