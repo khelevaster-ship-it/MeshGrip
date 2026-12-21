@@ -12,7 +12,7 @@
 //     prop: { P (Float32Array or [[x,y,z]], the prop's own points), tris (flat corners, 9 a face, same frame),
 //             handle (point indices of its Handle piece) }
 //   measure(body, side, turns, tris) -> { inside, deepest, stretch, over2, turned, byBone }   the hard checks
-// MESHGRIP_BREAK names: squareseat noclear nofit nothumbfit thumbindex edgeroll
+// MESHGRIP_BREAK names: squareseat noclear nofit nothumbfit thumbindex edgeroll pistolseat nopistolindex
 (function fistCoreSource(root) {
   "use strict";
   const BRK = (typeof process !== "undefined" && process.env && process.env.MESHGRIP_BREAK) || (root && root.MESHGRIP_BREAK) || "";
@@ -43,11 +43,13 @@
     slant: 15,           // the handle's slant across the palm at 60 mm, degrees (ContactPose bottle median 14.4)
     thumbPress: 2 / 90.4, // the thumb's skin may press this deep, as the fingers' pads may
     stretch: 2.95,       // no thumb pose may stretch any edge of the hand's skin more than this
+    // pistolWebAt: found by a search on the man (21 Dec, 450 seats: every finger on the grip, the thumb nearest its
+    // place, the index finger nearest the trigger, no skin deeper than 2 mm); the four best searches agreed
     // a pistol (distances in hand lengths or on the man, mm): the grip's top this far toward the little finger from the
     // index knuckle; the thumb's tip under the top, behind the grip's front and out past its far side; the index
     // finger's last bone this far in front of the trigger's face, or (along the frame) above the grip's top, ahead of its
     // front and out past the frame's near side
-    seatIn: 0, thumbWideMax: 1, thumbAcrossMin: 0, pistolTop: 10 / 90.4, pistolSlant: -30, pistolBack: 0, pistolWeb: 1, pistolWebAt: [0, 0.4, 0, 0.4], pistolThumb: [10, 5, 8], pistolPad: 7, pistolFrame: [6, 30, 8], pistolFrameSide: 9,
+    seatIn: 0, thumbWideMax: 1, thumbAcrossMin: 0, pistolTop: 10 / 90.4, pistolSlant: -30, pistolBack: 0, pistolWeb: 1, pistolWebAt: BRK === "pistolseat" ? [0, 0.4, 0, 0.4] : [-0.226, 0.447, 0.105, 0.317], pistolThumb: [10, 5, 8], pistolPad: 7, pistolFrame: [6, 30, 8], pistolFrameSide: 9,
   };
   if (typeof process !== "undefined" && process.env && process.env.PK) Object.assign(K, JSON.parse(process.env.PK));
   // how far a handle is along from thin to thick, 0 to 1
@@ -286,7 +288,7 @@
     let thumbOff = null; const line = { o: pl.centre, d: pl.dir, thick: pf.thick, hug: opts.firm, blend: opts.wrap };
     if (po) Object.assign(line, pistolThumb(h, pf, pl, po));
     if (BRK !== "nothumbfit") { const th = thumbOver(body, h, S, A, line); if (th) { A.thumb = th.A.thumb; thumbOff = th.cost; } }
-    const index = po ? pistolIndex(h, S, A, pl, po, opts.pistol.index, press) : null;
+    const index = po && BRK !== "nopistolindex" ? pistolIndex(h, S, A, pl, po, opts.pistol.index, press) : null;
     // how far the thumb's two outer bones lie off the handle
     const thumbGaps = (() => { const { at } = h.skinAt(A), g = [1e9, 1e9]; for (const p of h.byG.thumb || []) { if (p.s < 1) continue; const pp = at(p.v), d = S.inside(pp) ? 0 : S.dist(pp); if (d < g[p.s - 1]) g[p.s - 1] = d; } return g; })();
     if (BRK === "nofit") for (const f of FING) { const { at } = h.skinAt(A), g = [1e9, 1e9, 1e9]; for (const q of h.byG[f] || []) { const p = at(q.v), d = S.inside(p) ? 0 : S.dist(p); if (d < g[q.s]) g[q.s] = d; } gaps[f] = g; }
