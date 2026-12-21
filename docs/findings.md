@@ -252,3 +252,6 @@ Also found:
     the trigger. A search over 450 seats (four starts agreed) put the web higher and further round behind the grip: every
     finger and the thumb on it, the index finger 5 mm from its place, nothing deeper than 2 mm. A child's hand cannot
     hold a man's pistol so; the older grip stays for that.
+    Pistol (try 3, 21 Dec): the owner saw that the back of the hand stood off the grip. Measured: the palm was 11.7 mm
+    from it on average, because the grip's flat side faced the palm. The grip is now turned 39 degrees on its own length, so
+    its back edge sits in the palm: 7.3 mm on average, the thumb forward along the side, still nothing deeper than 2.5 mm.
