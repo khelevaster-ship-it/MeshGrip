@@ -402,9 +402,18 @@ The moved arm bones are main bones and go in the clip. The prop also gets an emp
 
 Clavicle and spine help, both arms solved together, hands that slide along the shaft, any body lean. Twist and helper bones ride with their parents in the preview, as in MeshTailor's pose check, so the forearm looks a little stiffer here than in your engine.
 
+### Built (21 Dec)
+
+`reach_core.js`, held by `test/twohand_checks.js` and `test/twohand_page_checks.js`. What differs from the plan above: the
+first arm takes its ready pose from the pose the owner liked (17 Dec: the hand in front of the hip, the shaft up 20
+degrees and in 30), not from the photo session; the second fist is made for the shaft where that hand is, so a bent or
+thinning shaft still fits; the thumbs are laid onto the shaft harder than on a sword (`firm`, `wrap` in `fist_core.js`).
+The Elbow slider starts from the best place found. `grip.json` also says how far the second hand's bone is from
+`grip_off`. Only main bones are keyed.
+
 ### Checks
 
-`test/reach_checks.js`:
+First planned as (now in the two files above):
 
 - the off palm line lies on the shaft within 3 mm and 3 degrees (`BREAK=reachshort`);
 - the Elbow control moves the elbow and nothing else (`BREAK=elbowwrist`);

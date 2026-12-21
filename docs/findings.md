@@ -247,4 +247,11 @@ Also found:
     grips/reference/contactpose_thick.md. Checks on generated 58 and 45 mm handles; breaks noblend, noslant, nohug, nostretch.
     Spear carried in one hand (17 Dec): the page holds the "staff" grip (Staff, Spear, Hoe) in the same fist, with the
     thickness rule (try 3 showed the owner's 40 mm spear). Test prop test/data/test_spear.glb (1.8 m shaft, 36 mm thick);
-    page check, break fistspear. Its middle and ring first bones sit 1.7 mm off the shaft. Two-handed use is still to come.
+    page check, break fistspear. Its middle and ring first bones sit 1.7 mm off the shaft. Two-handed: `reach_core.js` (21 Dec; docs/plan.md, section 8).
+    Pistol (try 2, 21 Dec): try 1 left the palm hollow round the grip, the thumb short and the index finger 12.7 mm from
+    the trigger. A search over 450 seats (four starts agreed) put the web higher and further round behind the grip: every
+    finger and the thumb on it, the index finger 5 mm from its place, nothing deeper than 2 mm. A child's hand cannot
+    hold a man's pistol so; the older grip stays for that.
+    Pistol (try 3, 21 Dec): the owner saw that the back of the hand stood off the grip. Measured: the palm was 11.7 mm
+    from it on average, because the grip's flat side faced the palm. The grip is now turned 39 degrees on its own length, so
+    its back edge sits in the palm: 7.3 mm on average, the thumb forward along the side, still nothing deeper than 2.5 mm.

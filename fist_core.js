@@ -5,11 +5,14 @@
 // each wraps fully, the handle runs in the creases where the fingers meet the palm, the thumb lies over the middle bones.
 // Pure numbers: no three.js.
 //   hold(body, side, prop, opts) -> { M, tris, angles, turns, pose (the page's: turns, stops, fit.touch), thick, seat, gaps, thumbOff, thumbGaps, ms }
+//     opts: { pistol, firm (how hard the thumb is laid onto the handle: 1 as the sword's; asked for, it is searched from
+//             several poses), wrap (0 the thumb over the fingers, 1 round the handle above them; without it, by the
+//             handle's thickness), at ({ c, d, thick }: hold the prop here, not at its handle's middle) }
 //   ready(body, side) -> true for the new hands (the palm's two bones on that side)
 //     prop: { P (Float32Array or [[x,y,z]], the prop's own points), tris (flat corners, 9 a face, same frame),
 //             handle (point indices of its Handle piece) }
 //   measure(body, side, turns, tris) -> { inside, deepest, stretch, over2, turned, byBone }   the hard checks
-// MESHGRIP_BREAK names: squareseat noclear nofit nothumbfit thumbindex edgeroll
+// MESHGRIP_BREAK names: squareseat noclear nofit nothumbfit thumbindex edgeroll pistolseat pistolflat nopistolindex
 (function fistCoreSource(root) {
   "use strict";
   const BRK = (typeof process !== "undefined" && process.env && process.env.MESHGRIP_BREAK) || (root && root.MESHGRIP_BREAK) || "";
@@ -40,11 +43,15 @@
     slant: 15,           // the handle's slant across the palm at 60 mm, degrees (ContactPose bottle median 14.4)
     thumbPress: 2 / 90.4, // the thumb's skin may press this deep, as the fingers' pads may
     stretch: 2.95,       // no thumb pose may stretch any edge of the hand's skin more than this
+    // pistolWebAt, Yaw, In, Cup: found by a search on the man (21 Dec, 400 seats: every finger on the grip, the palm
+    // closest round it, the thumb nearest its place, the index finger nearest the trigger, nothing deeper than 2.5 mm).
+    // Yaw: the grip turned on its own length so its back, not its side, sits in the palm (the owner on try 2: the back of
+    // the hand must close round the pistol more); In: then pressed into the palm, no deeper than pistolPalm
     // a pistol (distances in hand lengths or on the man, mm): the grip's top this far toward the little finger from the
     // index knuckle; the thumb's tip under the top, behind the grip's front and out past its far side; the index
     // finger's last bone this far in front of the trigger's face, or (along the frame) above the grip's top, ahead of its
     // front and out past the frame's near side
-    seatIn: 0, thumbWideMax: 1, thumbAcrossMin: 0, pistolTop: 10 / 90.4, pistolSlant: -30, pistolBack: 0, pistolWeb: 1, pistolWebAt: [0, 0.4, 0, 0.4], pistolThumb: [10, 5, 8], pistolPad: 7, pistolFrame: [6, 30, 8], pistolFrameSide: 9,
+    seatIn: 0, thumbWideMax: 1, thumbAcrossMin: 0, pistolTop: 10 / 90.4, pistolSlant: -30, pistolBack: 0, pistolWeb: 1, pistolYaw: BRK === "pistolflat" ? 0 : 38.7, pistolIn: BRK === "pistolflat" ? 0 : 0.003, pistolCup: 0.14, pistolPalm: 2.5 / 90.4, pistolWebAt: BRK === "pistolseat" ? [0, 0.4, 0, 0.4] : [-0.09, 0.55, 0.118, 0.244], pistolThumb: [10, 5, 8], pistolPad: 7, pistolFrame: [6, 30, 8], pistolFrameSide: 9,
   };
   if (typeof process !== "undefined" && process.env && process.env.PK) Object.assign(K, JSON.parse(process.env.PK));
   // how far a handle is along from thin to thick, 0 to 1
@@ -55,13 +62,14 @@
   // (box: only faces reaching into it are kept, for speed; a point outside the box is never inside)
   function solid(tris, box) {
     const T = [], TA = []; for (let i = 0; i < tris.length; i += 9) { const a = [tris[i], tris[i + 1], tris[i + 2]], b = [tris[i + 3], tris[i + 4], tris[i + 5]], c = [tris[i + 6], tris[i + 7], tris[i + 8]];
-      const t = { a, b, c, e1: sub(b, a), e2: sub(c, a) }; TA.push(t); if (box && [0, 1, 2].some(r => Math.max(a[r], b[r], c[r]) < box[0][r] || Math.min(a[r], b[r], c[r]) > box[1][r])) continue; T.push(t); }
+      const t = { a, b, c, e1: sub(b, a), e2: sub(c, a) }; t.x = D3.map(d => cross(d, t.e2)); t.t = t.x.map(x => dot(t.e1, x)); TA.push(t); if (box && [0, 1, 2].some(r => Math.max(a[r], b[r], c[r]) < box[0][r] || Math.min(a[r], b[r], c[r]) > box[1][r])) continue; T.push(t); }
     const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const t of TA) for (const p of [t.a, t.b, t.c]) for (let r = 0; r < 3; r++) { lo[r] = Math.min(lo[r], p[r]); hi[r] = Math.max(hi[r], p[r]); }
     // each ray direction's faces binned by where they lie across it (5 mm cells): a ray meets only its own cell's faces
     const grids = D3.map(d => { const u = nz(cross(d, Math.abs(d[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])), v = cross(d, u), cell = 0.005, g = new Map();
-      TA.forEach(t => { const pu = [t.a, t.b, t.c].map(p => dot(p, u)), pv = [t.a, t.b, t.c].map(p => dot(p, v)); for (let i = Math.floor(Math.min(...pu) / cell); i <= Math.floor(Math.max(...pu) / cell); i++) for (let j = Math.floor(Math.min(...pv) / cell); j <= Math.floor(Math.max(...pv) / cell); j++) { const k = i + "," + j; let l = g.get(k); if (!l) g.set(k, l = []); l.push(t); } });
+      const span = w => { if (!box) return [-Infinity, Infinity]; let a = 0, b = 0; for (let r = 0; r < 3; r++) { const x = w[r] * box[0][r], y = w[r] * box[1][r]; a += Math.min(x, y); b += Math.max(x, y); } return [Math.floor(a / cell), Math.floor(b / cell)]; }, su = span(u), sv = span(v); // (only the cells the box covers)
+      TA.forEach(t => { const pu = [t.a, t.b, t.c].map(p => dot(p, u)), pv = [t.a, t.b, t.c].map(p => dot(p, v)); const i1 = Math.min(su[1], Math.floor(Math.max(...pu) / cell)), j0 = Math.max(sv[0], Math.floor(Math.min(...pv) / cell)), j1 = Math.min(sv[1], Math.floor(Math.max(...pv) / cell)); for (let i = Math.max(su[0], Math.floor(Math.min(...pu) / cell)); i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = i * 65536 + j; let l = g.get(k); if (!l) g.set(k, l = []); l.push(t); } });
       return { d, u, v, cell, g }; });
-    const hits = (o, gi) => { const G_ = grids[gi], d = G_.d, l = BRK === "nogrid" ? TA : G_.g.get(Math.floor(dot(o, G_.u) / G_.cell) + "," + Math.floor(dot(o, G_.v) / G_.cell)); if (!l) return 0; let n = 0; for (const t of l) { const pv = cross(d, t.e2), det = dot(t.e1, pv); if (Math.abs(det) < 1e-14) continue; const tv = sub(o, t.a), uu = dot(tv, pv) / det; if (uu < 0 || uu > 1) continue; const qv = cross(tv, t.e1), w = dot(d, qv) / det; if (w < 0 || uu + w > 1) continue; if (dot(t.e2, qv) / det > 0) n++; } return n; };
+    const hits = (o, gi) => { const G_ = grids[gi], d = G_.d, l = BRK === "nogrid" ? TA : G_.g.get(Math.floor(dot(o, G_.u) / G_.cell) * 65536 + Math.floor(dot(o, G_.v) / G_.cell)); if (!l) return 0; let n = 0; for (const t of l) { const pv = t.x[gi], det = t.t[gi]; if (Math.abs(det) < 1e-14) continue; const tv = sub(o, t.a), uu = dot(tv, pv) / det; if (uu < 0 || uu > 1) continue; const qv = cross(tv, t.e1), w = dot(d, qv) / det; if (w < 0 || uu + w > 1) continue; if (dot(t.e2, qv) / det > 0) n++; } return n; };
     const inside = p => { for (let r = 0; r < 3; r++) if (p[r] < lo[r] || p[r] > hi[r]) return false; const a = hits(p, 0) & 1, b = hits(p, 1) & 1; return a === b ? a === 1 : (hits(p, 2) & 1) === 1; };
     const triDist = (p, t) => { const ap = sub(p, t.a), d1 = dot(t.e1, ap), d2 = dot(t.e2, ap); if (d1 <= 0 && d2 <= 0) return len(ap);
       const bp = sub(p, t.b), d3 = dot(t.e1, bp), d4 = dot(t.e2, bp); if (d3 >= 0 && d4 <= d3) return len(bp);
@@ -96,7 +104,7 @@
     const lower = skel.byName.get("lowerarm_" + side), forearm = nz(sub(wr, hd(lower)));
     return { skel, m, inv, fr, ch, pts, byG, skinAt, wr, ik, pk, mk, a, f0, n, L: len(sub(mk, wr)), forearm };
   }
-  const fistAngles = (k, thumb) => HM.anglesFor({ index: { curl: k }, middle: { curl: k }, ring: { curl: k }, pinky: { curl: k }, cup: K.cup, thumb: thumb || {} });
+  const fistAngles = (k, thumb, cup) => HM.anglesFor({ index: { curl: k }, middle: { curl: k }, ring: { curl: k }, pinky: { curl: k }, cup: cup === undefined ? K.cup : cup, thumb: thumb || {} });
   const tipOf = (h, Wp) => { const j = h.ch.thumb[2], St = G.mul(Wp[j], h.inv[j]), T3 = h.fr.fingers.thumb, ap = (p, t) => [0, 1, 2].map(r => St[r] * p[0] + St[4 + r] * p[1] + St[8 + r] * p[2] + (t ? St[12 + r] : 0)); return { tip: ap(T3.tip, 1), pad: nz(ap(T3.pad, 0)) }; };
   // the thumb's settings that bring its tip nearest a point, for these finger angles
   function thumbNear(h, A, target) { let best = 1e9, bc = null;
@@ -122,7 +130,7 @@
   // at its top in the web, its line down across the palm to the heel under the little finger, the muzzle forward
   function placeWeb(h, pf, out, po) {
     const W = h.skinAt({}).Wp, jp = j => W[j].slice(12, 15), web = add(sc(add(jp(h.ch.thumb[1]), jp(h.ch.index[0])), 0.5), sc(h.f0, K.pistolWebAt[0] * h.L)), heel = add(h.wr, sc(sub(h.pk, h.wr), K.pistolWebAt[1]));
-    const dir = nz(perp(sub(web, heel), h.n)), fperp = nz(perp(h.forearm, dir)), t1 = fperp, t2 = cross(dir, t1);
+    const dir = nz(perp(sub(web, heel), h.n)), f1 = nz(perp(h.forearm, dir)), n1 = nz(perp(h.n, dir)), yaw = K.pistolYaw * Math.PI / 180, t1 = nz(add(sc(f1, Math.cos(yaw)), sc(nz(sub(n1, sc(f1, dot(n1, f1)))), Math.sin(yaw)))), t2 = cross(dir, t1);
     const b0 = po.up, b1 = po.fwd, b2 = cross(b0, b1), mid = add(pf.c, sc(pf.d, (pf.lo + pf.hi) / 2)), midUp = dot(sub(mid, po.c), po.up);
     const centre = add(sub(sub(web, sc(dir, po.top - midUp - (K.pistolWebAt[3] || 0) * h.L)), sc(t1, po.back)), sc(h.n, out + K.pistolWebAt[2] * h.L));
     const R = [0, 1, 2].map(r => [dir[r] * b0[0] + t1[r] * b1[0] + t2[r] * b2[0], dir[r] * b0[1] + t1[r] * b1[1] + t2[r] * b2[1], dir[r] * b0[2] + t1[r] * b1[2] + t2[r] * b2[2]]);
@@ -165,7 +173,7 @@
     const mid = sc(add(hp(h.ch[F][1]), hp(h.ch[F][2])), 0.5), rel = sub(mid, line.o), over = add(mid, sc(nz(perp(rel, line.d)), K.thumbOut * h.L));
     // a thicker handle: the target moves toward the wrap round it (the palm side found from the middle knuckle; the
     // fingers' way round from the index finger's middle bone; "along" toward the index finger)
-    const w = BRK === "noblend" || line.target ? 0 : thickness(line.thick); let target = line.target || over, wrap = false;
+    const w = BRK === "noblend" || line.target ? 0 : line.blend !== undefined ? line.blend : thickness(line.thick); let target = line.target || over, wrap = false;
     if (w > 0) { const o = line.o, d = line.d, m9 = sub(hp(h.ch.middle[0]), o), t9 = dot(m9, d), ref = nz(sub(m9, sc(d, t9))); let side = cross(d, ref); if (dot(sub(mid, o), side) < 0) side = sc(side, -1);
       const sg = dot(sub(hp(h.ch.index[0]), o), d) - t9 > 0 ? 1 : -1, a = K.wrapTurn * Math.PI / 180, round = add(sc(ref, Math.cos(a)), sc(side, Math.sin(a)));
       const wt = add(add(o, sc(d, t9 + sg * K.wrapAlong * h.L)), sc(round, line.thick / 2 + K.wrapOut)); target = add(sc(over, 1 - w), sc(wt, w)); wrap = true; }
@@ -181,7 +189,12 @@
     // no edge of the hand's skin stretched past K.stretch (a thumb opened far out tears the web at its base)
     let edges = null; if (BRK !== "nostretch") { const on = new Set(h.pts.map(q => q.v)), T = h.m.T, P0 = h.m.P, seen = new Set(); edges = [];
       for (let t = 0; t < T.length; t += 3) { const tri = [T[t], T[t + 1], T[t + 2]]; if (!tri.every(v => on.has(v))) continue; for (let k = 0; k < 3; k++) { const a = tri[k], b = tri[(k + 1) % 3], key = a < b ? a + "," + b : b + "," + a; if (seen.has(key)) continue; seen.add(key); edges.push([a, b, Math.hypot(P0[a * 3] - P0[b * 3], P0[a * 3 + 1] - P0[b * 3 + 1], P0[a * 3 + 2] - P0[b * 3 + 2]) || 1e-9]); } } }
-    const stretchOK = at => { if (!edges) return true; for (const [a, b, l0] of edges) if (len(sub(at(a), at(b))) / l0 > K.stretch) return false; return true; };
+    // (only the thumb moves here: skin that no thumb bone carries stays as the rest of the hand has it, checked once)
+    const thumbB = new Set(h.ch.thumb); for (let j = 0; j < h.skel.count; j++) if (thumbB.has(h.skel.parent[j])) thumbB.add(j);
+    const carried = v => { for (let k = 0; k < h.m.k; k++) if (h.m.W[v * h.m.k + k] && thumbB.has(h.m.J[v * h.m.k + k])) return true; return false; };
+    const torn = (at, list) => { for (const [a, b, l0] of list) if (len(sub(at(a), at(b))) / l0 > K.stretch) return true; return false; };
+    let stillOver = false; if (edges) { const moves = edges.map(e => carried(e[0]) || carried(e[1])); stillOver = torn(base.at, edges.filter((e, i) => !moves[i])); edges = edges.filter((e, i) => moves[i]); }
+    const stretchOK = at => { if (!edges) return true; if (stillOver) return false; const seen = new Map(), once = v => { let p = seen.get(v); if (!p) seen.set(v, p = at(v)); return p; }; return !torn(once, edges); };
     const TP = K.thumbPress * h.L;
     const clean = q => { const { at } = h.skinAt(q.A); if (!stretchOK(at)) return false; for (const p of h.byG.thumb || []) { const pp = at(p.v); if (S.inside(pp) && S.dist(pp) > TP) return false; } return into(at) <= 0.001; };
     const cand = []; for (let a = 0; a <= 12; a++) for (let b = 0; b <= 10; b++) for (let o = 0; o <= 10; o++) for (const w of [0, 0.25, 0.5, 0.75, 1]) if (w <= K.thumbWideMax && a / 10 >= K.thumbAcrossMin) cand.push(costOf({ across: a / 10, bend: b / 10, out: o / 10, wide: w }));
@@ -191,9 +204,13 @@
     // then the nearest clean pose is eased along, keeping the thumb's two outer bones on the handle (the ring of thumb
     // and index finger round the top of the hand closed: the owner's note on hammer try 2)
     const hugOf = q => { if (BRK === "nohug") return 0; const { at } = h.skinAt(q.A), g = [1e9, 1e9, 1e9]; for (const p of h.byG.thumb || []) { if (p.s < 1) continue; const pp = at(p.v), d = S.inside(pp) ? 0 : S.dist(pp); if (d < g[p.s]) g[p.s] = d; } return g[1] + g[2]; };
-    const total = q => q.cost + (q.hug === undefined ? (q.hug = hugOf(q)) : q.hug);
-    for (let it = 0; it < 120; it++) { let better = null; for (const k of Object.keys(HI)) for (const dl of [-0.05, 0.05]) { const c2 = Object.assign({}, found.c); c2[k] = Math.max(k === "across" ? K.thumbAcrossMin : 0, Math.min(HI[k], +(c2[k] + dl).toFixed(3))); if (c2[k] === found.c[k]) continue; const q = costOf(c2); if (total(q) < total(better || found) && clean(q)) better = q; } if (!better) break; found = better; }
-    return found;
+    const total = q => q.cost + (line.hug || 1) * (q.hug === undefined ? (q.hug = hugOf(q)) : q.hug);
+    const ease = found => {for (let it = 0; it < 120; it++) { let better = null; for (const k of Object.keys(HI)) for (const dl of [-0.05, 0.05]) { const c2 = Object.assign({}, found.c); c2[k] = Math.max(k === "across" ? K.thumbAcrossMin : 0, Math.min(HI[k], +(c2[k] + dl).toFixed(3))); if (c2[k] === found.c[k]) continue; const q = costOf(c2); if (total(q) < total(better || found) && clean(q)) better = q; } if (!better) break; found = better; } return found; };
+    // (line.hug: a firmer grip asked for, as on a shaft held to thrust: eased from several clean poses well apart, the best kept)
+    if (!line.hug) return ease(found);
+    const starts = [found], far = (a, b) => Math.max(...Object.keys(HI).map(k => Math.abs(a.c[k] - b.c[k]))) >= 0.3; n = 0;
+    for (const q of cand) { if (++n > 6000 || starts.length >= 8) break; if (starts.every(x => far(x, q)) && clean(q)) starts.push(q); }
+    return starts.map(ease).sort((a, b) => total(a) - total(b))[0];
   }
 
   // ---- a pistol (the owner's pins, 4 Dec: the middle, ring and little fingers wrap the grip, the middle finger just
@@ -217,15 +234,15 @@
   }
   // the placed grip's frame in the world: up the grip (to the slide), forward (the muzzle), out (the grip's far side)
   const pistolWorld = (h, pl, po) => { const M = pl.M, v = x => nz([0, 1, 2].map(r => M[r] * x[0] + M[4 + r] * x[1] + M[8 + r] * x[2])), p = x => [0, 1, 2].map(r => M[r] * x[0] + M[4 + r] * x[1] + M[8 + r] * x[2] + M[12 + r]);
-    return { up: v(po.up), fwd: v(po.fwd), out: h.n, at: (u, f, o) => add(add(add(p(po.c), sc(v(po.up), u)), sc(v(po.fwd), f)), sc(h.n, o)), p }; };
+    const s0 = v(po.side), out = dot(s0, h.n) < 0 ? sc(s0, -1) : s0; return { up: v(po.up), fwd: v(po.fwd), out, at: (u, f, o) => add(add(add(p(po.c), sc(v(po.up), u)), sc(v(po.fwd), f)), sc(out, o)), p }; };
   // the thumb: its tip on the grip's far side just under the slide, toward the front, its pad facing the grip
   function pistolThumb(h, pf, pl, po) { const w = pistolWorld(h, pl, po), k = h.L / 0.0904;
-    const o = dot(sub(pl.centre, w.at(0, 0, 0)), h.n);  // the grip's middle line, out from the palm
-    return { target: w.at(po.top - K.pistolThumb[0] * k / 1000, po.front - K.pistolThumb[1] * k / 1000, o + po.half + K.pistolThumb[2] * k / 1000), padTo: sc(h.n, -1) }; }
+    const o = dot(sub(pl.centre, w.at(0, 0, 0)), w.out);  // the grip's middle line, out from the palm
+    return { target: w.at(po.top - K.pistolThumb[0] * k / 1000, po.front - K.pistolThumb[1] * k / 1000, o + po.half + K.pistolThumb[2] * k / 1000), padTo: sc(w.out, -1) }; }
   // the index finger: on the trigger (its last bone's pad on the trigger's front face) or straight along the frame above
   // the guard. The trigger: the parts in front of the grip, under its top, within 6 mm of its middle plane, nearest it
   function pistolIndex(h, S, A, pl, po, how, press) {
-    const w = pistolWorld(h, pl, po), k = h.L / 0.0904, o = dot(sub(pl.centre, w.at(0, 0, 0)), h.n);
+    const w = pistolWorld(h, pl, po), k = h.L / 0.0904, o = dot(sub(pl.centre, w.at(0, 0, 0)), w.out);
     let target = null, trigger = null;
     if (how !== "frame") { const cand = []; for (const p of po.rest) { const q = sub(p, po.c), f = dot(q, po.fwd) - po.front, t = dot(q, po.up) - po.top, sd = dot(q, po.side);
         if (f > 0.002 && f < 0.03 && t < 0.005 && t > -0.035 && Math.abs(sd) < 0.006) cand.push({ f, t }); }
@@ -239,7 +256,7 @@
     const tryA = ang => { const Af = Object.assign({}, A, { index: ang }), r = padOf(Af); return { ang, d: len(sub(r.pad, target)), at: r.at }; };
     if (!trigger) {  // along the frame: the finger nearly straight, its two outer bones lying on the side of the frame
       const gapOf = at => { const g = [1e9, 1e9]; for (const q of list) { if (q.s < 1) continue; const p = at(q.v), d = S.inside(p) ? 0 : S.dist(p); if (d < g[q.s - 1]) g[q.s - 1] = d; } return g[0] + g[1]; };
-      let bestF = null; for (let a = 0; a <= 40; a += 4) for (let b = 0; b <= 30; b += 5) for (let sp = -L.spread; sp <= L.spread; sp += 3) { const Af = Object.assign({}, A, { index: [a, b, b * 0.5, sp] }), { at } = h.skinAt(Af); if (!clean(at)) continue; const mid0 = w.at(0, 0, o); if (list.some(q => q.s >= 1 && dot(sub(at(q.v), mid0), h.n) > -K.pistolFrameSide * k / 1000)) continue; const c = gapOf(at) + 0.0002 * (a + b) / 10; if (!bestF || c < bestF.c) bestF = { c, ang: Af.index }; }
+      let bestF = null; for (let a = 0; a <= 40; a += 4) for (let b = 0; b <= 30; b += 5) for (let sp = -L.spread; sp <= L.spread; sp += 3) { const Af = Object.assign({}, A, { index: [a, b, b * 0.5, sp] }), { at } = h.skinAt(Af); if (!clean(at)) continue; const mid0 = w.at(0, 0, o); if (list.some(q => q.s >= 1 && dot(sub(at(q.v), mid0), w.out) > -K.pistolFrameSide * k / 1000)) continue; const c = gapOf(at) + 0.0002 * (a + b) / 10; if (!bestF || c < bestF.c) bestF = { c, ang: Af.index }; }
       if (bestF) A.index = bestF.ang; return { target: null, trigger: null, off: bestF ? bestF.c : null, frame: true };
     }
     const cand = []; for (let a = 0; a <= L.mcp[1]; a += 10) for (let b = 0; b <= L.pip[1]; b += 10) for (const s2 of [0.3, 0.6, 0.9]) for (const sp of [-10, 0, 10]) cand.push(tryA([a, b, Math.min(L.dip[1], b * s2), sp]));
@@ -250,9 +267,9 @@
   }
 
   function hold(body, side, prop, opts) {
-    opts = opts || {}; const h = handOf(body, side), pf = propFrame(prop), press = K.press * h.L, t0 = Date.now();
-    const tc = thumbNear(h, fistAngles(K.fist), sc(add(h.skinAt(fistAngles(K.fist)).Wp[h.ch.index[1]].slice(12, 15), h.skinAt(fistAngles(K.fist)).Wp[h.ch.index[2]].slice(12, 15)), 0.5));
-    const shape = fv => fistAngles(K.fist * fv, Object.fromEntries(Object.entries(tc).map(([q, v]) => [q, v * fv])));
+    opts = opts || {}; const h = handOf(body, side), pf = Object.assign(propFrame(prop), opts.at ? { c: opts.at.c, d: nz(opts.at.d), lo: 0, hi: 0, thick: opts.at.thick } : {}), press = K.press * h.L, t0 = Date.now();
+    const cup = opts.pistol ? K.pistolCup : K.cup, fist0 = fistAngles(K.fist, null, cup), W0 = h.skinAt(fist0).Wp, tc = thumbNear(h, fist0, sc(add(W0[h.ch.index[1]].slice(12, 15), W0[h.ch.index[2]].slice(12, 15)), 0.5));
+    const shape = fv => fistAngles(K.fist * fv, Object.fromEntries(Object.entries(tc).map(([q, v]) => [q, v * fv])), cup);
     const palmPts = (h.byG.palm || []).concat((h.byG.thumb || []).filter(q => q.s === 0)), open = h.skinAt(shape(0));
     // out until the open hand's palm is clear (1 mm steps)
     const box = [[1e9, 1e9, 1e9], [-1e9, -1e9, -1e9]], fistS = h.skinAt(shape(1)); for (const sk of [open, fistS]) for (const q of h.pts) { const p = sk.at(q.v); for (let r = 0; r < 3; r++) { box[0][r] = Math.min(box[0][r], p[r] - 0.03); box[1][r] = Math.max(box[1][r], p[r] + 0.03); } }
@@ -260,9 +277,9 @@
     let out = 0, pl = placeM(h, pf, 0, po), tris = moveTris(pl.M, prop.tris), S = solid(tris, box);
     if (BRK !== "noclear") for (let i = 0; i < 40 && palmPts.some(q => S.inside(open.at(q.v))); i++) { out += 0.001; pl = placeM(h, pf, out, po); tris = moveTris(pl.M, prop.tris); S = solid(tris, box); }
     // (test) the handle brought back in until the palm presses it, as a hand squeezes a handle into its palm
-    if (K.seatIn) { const cl = h.skinAt(shape(1)), deep = S2 => { let d = 0; for (const q of palmPts) { const p = cl.at(q.v); if (S2.inside(p)) d = Math.max(d, S2.dist(p)); } return d; };
-      for (let s2 = 0.001; s2 <= K.seatIn; s2 += 0.001) { const pl2 = placeM(h, pf, out - s2, po), t2 = moveTris(pl2.M, prop.tris), S2 = solid(t2, box); if (deep(S2) > press) break; pl = pl2; tris = t2; S = S2; out -= 0.001; } }
-    const palmSet = new Set(palmPts.map(q => q.v)), openPts = K.seatIn ? gripPts.filter(q => !palmSet.has(q.v)) : gripPts;
+    const seatIn = po ? K.pistolIn * h.L / 0.0904 : K.seatIn; if (seatIn) { const cl = h.skinAt(shape(1)), deep = S2 => { let d = 0; for (const q of palmPts) { const p = cl.at(q.v); if (S2.inside(p)) d = Math.max(d, S2.dist(p)); } return d; };
+      for (let s2 = 0.001; s2 <= seatIn; s2 += 0.001) { const pl2 = placeM(h, pf, out - s2, po), t2 = moveTris(pl2.M, prop.tris), S2 = solid(t2, box); if (deep(S2) > (po ? K.pistolPalm * h.L : press)) break; pl = pl2; tris = t2; S = S2; out -= 0.001; } }
+    const palmSet = new Set(palmPts.map(q => q.v)), openPts = seatIn ? gripPts.filter(q => !palmSet.has(q.v)) : gripPts;
     // the fist opened until nothing is in the handle
     let fv = 1; for (; fv > 0.2; fv -= 0.02) { const { at } = h.skinAt(shape(fv)); if (!openPts.some(q => S.inside(at(q.v)))) break; }
     const A = shape(fv), gaps = {};
@@ -270,10 +287,10 @@
     if (BRK !== "nofit") for (const f of FING) if (!po || f !== "index") gaps[f] = fitFinger(h, S, A, f, press);
     // the thumb closes along its own fist shape while clean, then is searched onto the fingers
     let tf = 1; for (let i = 0; i < 60; i++) { const t2 = tf * 1.01, An = Object.assign({}, A, { thumb: HM.anglesFor({ thumb: Object.fromEntries(Object.entries(tc).map(([q, v]) => [q, Math.min(q === "across" ? HM.ACROSS_MAX : 1, v * fv * t2)])) }).thumb }), { at } = h.skinAt(An); if ((h.byG.thumb || []).some(q => S.inside(at(q.v)))) break; tf = t2; A.thumb = An.thumb; if (tf * fv > 1) break; }
-    let thumbOff = null; const line = { o: pl.centre, d: pl.dir, thick: pf.thick };
+    let thumbOff = null; const line = { o: pl.centre, d: pl.dir, thick: pf.thick, hug: opts.firm, blend: opts.wrap };
     if (po) Object.assign(line, pistolThumb(h, pf, pl, po));
     if (BRK !== "nothumbfit") { const th = thumbOver(body, h, S, A, line); if (th) { A.thumb = th.A.thumb; thumbOff = th.cost; } }
-    const index = po ? pistolIndex(h, S, A, pl, po, opts.pistol.index, press) : null;
+    const index = po && BRK !== "nopistolindex" ? pistolIndex(h, S, A, pl, po, opts.pistol.index, press) : null;
     // how far the thumb's two outer bones lie off the handle
     const thumbGaps = (() => { const { at } = h.skinAt(A), g = [1e9, 1e9]; for (const p of h.byG.thumb || []) { if (p.s < 1) continue; const pp = at(p.v), d = S.inside(pp) ? 0 : S.dist(pp); if (d < g[p.s - 1]) g[p.s - 1] = d; } return g; })();
     if (BRK === "nofit") for (const f of FING) { const { at } = h.skinAt(A), g = [1e9, 1e9, 1e9]; for (const q of h.byG[f] || []) { const p = at(q.v), d = S.inside(p) ? 0 : S.dist(p); if (d < g[q.s]) g[q.s] = d; } gaps[f] = g; }
