@@ -294,7 +294,7 @@
     $("indexStatus").textContent = r && r.tooBig ? "This hand does not reach round this pistol with the finger at the trigger, so it holds it in the simpler way." : "";
   }
   function setIndex(at) {
-    const p = S.prop, r = p && p.seat && p.seatReport; if (!r || !r.indexAt || r.indexAt === at) return; const h = handPlaces().find(x => x.side === p.seat.side); if (!h) return;
+    const p = S.prop, r = p && p.seat && p.seatReport; if (!r || !r.indexAt || r.indexAt === at) return; const side = p.seat.side, h = handPlaces().find(x => x.side === side); if (!h) return;
     pushUndo(); p.indexAt = at; besideFigure(true); seatIn(h, p.clickAt || undefined); closeOn(h.side); showProp(); remember(); kick();
   }
   $("indexFrame").addEventListener("click", () => setIndex("frame")); $("indexTrigger").addEventListener("click", () => setIndex("trigger"));
