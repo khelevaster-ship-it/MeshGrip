@@ -38,6 +38,20 @@
 .soon { font-size: 12px; color: var(--muted); margin-top: 6px; }
 #holding { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: var(--accent); color: var(--accent-fg); padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 500; z-index: 4; pointer-events: none; box-shadow: var(--shadow); white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
 #propStatus b { display: block; font-weight: 600; color: var(--fg); }
+#closeUp { position: absolute; right: 12px; bottom: 12px; z-index: 3; box-shadow: var(--shadow); }
+#closeUp[aria-pressed="false"] { background: var(--card); }
+/* a phone: the Grip card first, the view's help folded, and buttons a thumb can hit */
+@media (max-width: 760px) {
+  #app:not(.nomodel) #gripCard { order: -1; }
+  #panel button, #bar button, #closeUp, .emptycard button { min-height: 40px; }
+  #bar button.icon, #openModel { min-width: 40px; }
+  #panel details > summary { min-height: 40px; }
+  #panel .switch { min-height: 40px; }
+  #panel .switch input { width: 20px; height: 20px; }
+  #panel input[type="range"] { min-height: 40px; }
+  #help #helpHead { min-height: 40px; min-width: 40px; }
+  #guide { max-height: calc(100dvh - 24px); overflow-y: auto; }
+}
 </style>
 <script src="coi-serviceworker.js"></script>
 </head>
@@ -68,6 +82,7 @@
   <div id="stage">
     <canvas id="view" tabindex="0" aria-label="The figure. Right drag to turn, wheel to zoom."></canvas>
     <div id="help"></div>
+    <button id="closeUp" hidden aria-pressed="false" title="Bring the view close to the hand that holds the prop, and back">Look at the hand</button>
     <div id="holding" hidden></div>
     <div id="toast" role="status" aria-live="polite" hidden></div>
     <div id="loading" hidden>Loading…</div>

@@ -197,7 +197,7 @@
       let q = skel.parent[i], hops = 0; while (q >= 0 && q !== p && hops < 2) { q = skel.parent[q]; hops++; }
       if (q !== p) wrongParent.push(b.name);
     }
-    const all = skel.names.filter(n => want.has(n)).length === bones.length && skel.count === bones.length && !wrongParent.filter(n => BRK !== "chainbyname" || !/^(thumb|index|middle|ring|pinky)/.test(n)).length;
+    const all = skel.names.filter(n => want.has(n)).length === bones.length && !wrongParent.filter(n => BRK !== "chainbyname" || !/^(thumb|index|middle|ring|pinky)/.test(n)).length;
     const uneven = unevenScale(skel);
     if (uneven) return { ok: false, title: "A bone is stretched unevenly", repair: "The bone " + uneven + " is scaled more one way than another, so fingers cannot be turned on it. Export dressed.glb from MeshTailor again (its bones are never scaled).", g, skel };
     const wide = s => { const a = skel.world[nameOk(skel, "index_01_" + s)], b = skel.world[nameOk(skel, "pinky_01_" + s)]; return a && b ? Math.hypot(a[12] - b[12], a[13] - b[13], a[14] - b[14]) : 0; }, scale = (wide("l") + wide("r")) / 2 / 0.075, stand = standing(skel, meshes, scale);
@@ -206,7 +206,7 @@
     if (chainProblems.length) return { ok: false, title: "The finger bones are not in chains", repair: chainProblems[0] + ". Export dressed.glb from MeshTailor again.", g, skel, hands };
     if (!hands.l.skinned && !hands.r.skinned) return { ok: false, title: "The hands have no skin in this file", repair: "In MeshTailor, tick Export includes the body (Display card), then export dressed.glb again.", g, skel, hands };
     const say = [];
-    say.push(all ? "The game skeleton: 121 bones, both hands, 30 finger bones." : "Main bones found (54 of 54); the grip only needs these." + (wrongParent.length ? "" : ""));
+    say.push(all ? "The game skeleton: " + skel.count + " bones, both hands, 30 finger bones." : "Main bones found (54 of 54); the grip only needs these." + (wrongParent.length ? "" : ""));
     if (scale > 3 || scale < 0.3) say.push("The file is in other units (about " + (scale > 3 ? Math.round(scale) + " times" : "1/" + Math.round(1 / scale)) + " a metre figure's size). The grip scales with it.");
     if (stand.bent) say.push("The fingers are already bent in this file, so a grip may look wrong. Export the figure with its hands open.");
     else if (stand.posed) say.push("This figure is already posed. The hand closes from the pose in the file.");

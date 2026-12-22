@@ -12,6 +12,8 @@ const BREAKS = {
   remember: "nothing is kept in the browser", exportside: "the export puts the prop on the other hand",
   poseclick: "the Fist button does nothing", undopose: "a hand shape cannot be undone", rememberpose: "the hand shape is not kept in the browser",
   fistpage: "on the new hands the page holds the sword with the old grip, not the approved fist along the knuckle creases",
+  phonefold: "on a phone the view's help stays open over the figure", phonetap: "a phone's buttons stay as small as a mouse's", phoneorder: "on a phone the Grip card stays below the fold", closeup: "Look at the hand leaves the view where it was",
+  wholeprop: "with no Handle piece the page takes the whole sword for its handle", bigfigure: "a figure a hundred times too big is shown at that size, away from where the grip is worked out",
   fistspear: "on the new hands the page carries a spear with the old grip, not the approved fist",
   seatpage: "the page seats the prop as it came (no recipe)", closepage: "the hand stays open on the prop", clickrepair: "a click on an unsure prop picks it up instead of setting its handle",
   zipsort: "a dropped zip is refused, not sorted", zipcopy: "the paired Handle is not put in the prop",
@@ -42,6 +44,10 @@ const EDITS = {
   closepage: ["app.js", "if (!rec || rec.missing || !rec.toward || S.noClose) return;", "return;"],
   clickrepair: ["app.js", "if (ph && S.prop.seat && S.prop.seatReport && !S.prop.seatReport.sure && !S.noClickRepair) {", "if (false) {"],
   fistpage: ["app.js", "if ((recipe.id === \"sword\" || recipe.id === \"staff\") && window.FistCore && !S.noFist && FistCore.ready(S.figure.report, hand.side)) {", "if (false) {"],
+  phonefold: ["app.js", "let folded = matchMedia(\"(max-width: 760px)\").matches;", "let folded = false;"], phonetap: ["index.html", "#panel button, #bar button, #closeUp, .emptycard button { min-height: 40px; }", ""], phoneorder: ["index.html", "#app:not(.nomodel) #gripCard { order: -1; }", ""],
+  closeup: ["app.js", "b.getWorldPosition(S.orbit.target); S.orbit.dist = 0.55 * (S.unit || 1);", ""],
+  wholeprop: ["app.js", "{ P: pp.P, handle: idx, tris, full: pp.full }", "{ P: pp.P, handle: Array.from({ length: pp.P.length / 3 }, (_, i) => i), tris, full: pp.full }"],
+  bigfigure: ["app.js", "if (report.unit) gltf.scene.scale.multiplyScalar(1 / report.unit);", ""],
   fistspear: ["app.js", "if ((recipe.id === \"sword\" || recipe.id === \"staff\") && window.FistCore", "if (recipe.id === \"sword\" && window.FistCore"],
   zipsort: ["app.js", "if (/\\.zip$/i.test(f.name) && !S.noZip) {", "if (false) {"],
   zipcopy: ["app.js", "await openProp(files[it.name], it.handle ? files[it.handle] : null);", "await openProp(files[it.name], null);"],
@@ -71,7 +77,7 @@ function copyPage() {
     check("the page opens with the drop card", await page.isVisible("#empty h1"), await page.textContent("#empty h1"));
     await page.click("#emptyTest"); await page.waitForFunction(() => (window.__meshgrip.figure && window.__meshgrip.figure.done) || document.querySelector("#toast:not([hidden])"), null, { timeout: 60000 });
     const v = await page.textContent("#verdict");
-    check("Load the test model opens Tobb and the card says: the game skeleton, both hands, 30 finger bones", /The game skeleton: 121 bones, both hands, 30 finger bones\./.test(v), v.slice(0, 80));
+    check("Load the test model opens Tobb and the card says: the game skeleton, both hands, 30 finger bones", /The game skeleton: 125 bones, both hands, 30 finger bones\./.test(v), v.slice(0, 80));
     const hands = await page.$$eval(".hand", els => els.map(e => e.textContent));
     check("both hands are listed: 5 fingers, 15 bones each, separate", hands.length === 2 && hands.every(t => /5 fingers, 15 bones, each finger separate/.test(t)), hands.join(" | "));
     const lit = await page.evaluate(() => window.__meshgrip.handPoints || 0);
@@ -109,13 +115,13 @@ function copyPage() {
     const gripOf = () => page.evaluate(() => window.__meshgrip.pose.r && window.__meshgrip.pose.r.recipe);
     await page.focus("#view"); await page.keyboard.press("Control+z"); const nU = await turnedBones(), gU = await gripOf(), seatU = await page.evaluate(() => window.__meshgrip.prop.seat && window.__meshgrip.prop.seat.side);
     await page.keyboard.press("Control+y"); const nR = await turnedBones(), gR = await gripOf();
-    check("Ctrl+Z gives the hand back its grip on the sword (the sword stays in it), Ctrl+Y makes the fist again", gU === "sword" && nU === 15 && seatU === "r" && gR === "fist" && nR === 15, gU + " " + nU + " then " + gR + " " + nR + ", sword in " + seatU);
+    check("Ctrl+Z gives the hand back its grip on the sword (the sword stays in it), Ctrl+Y makes the fist again", gU === "sword" && nU === 17 && seatU === "r" && gR === "fist" && nR === 15, gU + " " + nU + " then " + gR + " " + nR + ", sword in " + seatU);
     // the zip: the figure with nothing added (Unreal makes a hung prop into bones), the prop alone, where to attach it
     const z = await page.evaluate(async () => { const { files, json } = await window.__meshgripApi.exportFiles(); const b64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); };
       const out = { names: Object.keys(files), json }; for (const n of out.names) { const k = (n.match(/_(gripped|seated|with_prop)\.glb$/) || [])[1]; if (k) out[k] = b64(files[n]); } return out; });
     check("Export gives the figure, the prop on its own, the figure with the prop (for Blender), grip.json and a README", ["_gripped.glb", "_seated.glb", "_with_prop.glb", "grip.json", "README.txt"].every(e => z.names.some(n => n.endsWith(e))), z.names.join(", "));
-    const zf = z.gripped ? G.parse(new Uint8Array(Buffer.from(z.gripped, "base64"))) : null, fig0 = G.parse(F.read(F.TOBB));
-    check("the zip's figure has nothing added to its skeleton or nodes (121 bones, no prop nodes) and carries the clip grip", zf && zf.json.nodes.length === fig0.json.nodes.length && zf.json.skins[0].joints.length === 121 && !zf.json.nodes.some(n => /^grip_/.test(n.name || "")) && (zf.json.animations || []).some(a => a.name === "grip"), zf ? zf.json.nodes.length + " nodes" : "missing");
+    const zf = z.gripped ? G.parse(new Uint8Array(Buffer.from(z.gripped, "base64"))) : null, fig0 = G.parse(F.read(path.join(__dirname, "data", "tobb_palm.glb")));
+    check("the zip's figure has nothing added to its skeleton or nodes (125 bones, no prop nodes) and carries the clip grip", zf && zf.json.nodes.length === fig0.json.nodes.length && zf.json.skins[0].joints.length === fig0.json.skins[0].joints.length && Math.max(...zf.json.skins.map(x => x.joints.length)) === 125 && !zf.json.nodes.some(n => /^grip_/.test(n.name || "")) && (zf.json.animations || []).some(a => a.name === "grip"), zf ? zf.json.nodes.length + " nodes" : "missing");
     if (zf && z.seated && z.with_prop) {
       const sj = G.parse(new Uint8Array(Buffer.from(z.seated, "base64"))).json, wj = G.parse(new Uint8Array(Buffer.from(z.with_prop, "base64"))).json, so = z.json.socket;
       const hw = G.nodeWorlds(zf.json).world[zf.json.nodes.findIndex(n => n.name === so.bone)], q = so.rotation_xyzw, [x, y, zq, w] = q;
@@ -254,6 +260,15 @@ function copyPage() {
       check("new hands: the test spear is carried in the approved fist, in under 30 s (break fistspear)", !!fz && fz.recipe === "staff" && fz.fist && fz.on.length >= 2 && secs < 30, JSON.stringify(fz) + " " + secs.toFixed(1) + " s"); }
     check("no script errors", !errors.length, errors.join(" | "));
     if (!B) fs.copyFileSync(path.join(tmp, "view.png"), path.join(DIR, "docs", "img", "stage1_hands.png"));
+    // the failure sweep on the page: a sword with no Handle piece, then a figure in centimetres
+    { const sw = path.join(tmp, "plain_sword.glb"), bigF = path.join(tmp, "big.glb"); fs.writeFileSync(sw, F.edit(path.join(__dirname, "data", "test_sword.glb"), json => { for (const o of [...json.nodes, ...json.meshes]) if (/handle/i.test(o.name || "")) o.name = "Part"; })); fs.writeFileSync(bigF, F.broken.scaled(path.join(__dirname, "data", "tobb_palm.glb")));
+      const open = async f => { await page.evaluate(() => { window.__meshgrip.figure.done = false; }); await page.setInputFiles("#modelInput", f); await page.waitForFunction(() => window.__meshgrip.figure && window.__meshgrip.figure.done, null, { timeout: 60000 }); };
+      // the knuckles in the sword's own space: how far up its length, how far off its line (its handle is 0 to 0.1 m up)
+      const at = () => page.evaluate(() => { const S = window.__meshgrip, v = new THREE.Vector3(); S.figure.object.updateMatrixWorld(true); S.prop.object.updateMatrixWorld(true); let m = null; S.prop.object.traverse(o => { if (o.isMesh && !m) m = o; }); let b = null; S.figure.object.traverse(o => { if (o.isBone && o.name === "middle_01_r" && !b) b = o; }); b.getWorldPosition(v); S.prop.object.children[0].worldToLocal(v); return { up: v.y, off: Math.hypot(v.x, v.z), from: S.prop.seatReport && S.prop.seatReport.from, text: document.getElementById("poseStatus").textContent }; });
+      await open(path.join(__dirname, "data", "tobb_palm.glb")); await page.setInputFiles("#modelInput", sw); await page.waitForFunction(() => window.__meshgrip.prop && window.__meshgrip.prop.name === "plain_sword.glb", null, { timeout: 20000 }); await page.evaluate(() => window.__meshgripApi.seat("r"));
+      const a = await at(); check("a sword with no Handle piece is held at its handle, not by the blade (break wholeprop)", a.from === "guess" && a.up > -0.03 && a.up < 0.13 && a.off < 0.08, JSON.stringify(a));
+      await open(bigF); await page.setInputFiles("#modelInput", path.join(__dirname, "data", "test_sword.glb")); await page.waitForFunction(() => window.__meshgrip.prop && window.__meshgrip.prop.name === "test_sword.glb", null, { timeout: 20000 }); await page.evaluate(() => window.__meshgripApi.seat("r"));
+      const b = await at(); check("a figure a hundred times too big is shown at its true size with the sword in its hand (break bigfigure)", b.up > -0.03 && b.up < 0.13 && b.off < 0.08 && /All fingers touch/.test(b.text), JSON.stringify(b)); }
     // the phone
     const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await phone.goto(url); await phone.evaluate(() => localStorage.removeItem("meshgrip:guide"));
@@ -262,6 +277,16 @@ function copyPage() {
     check("on a phone nothing reaches past the screen's edge (no sideways scrolling)", wide <= 1, Math.round(wide) + " px too wide");
     const g = await phone.$eval("#guide", e => { const r = e.getBoundingClientRect(); return { shown: !e.hidden, fits: r.left >= 0 && r.right <= window.innerWidth + 1 }; });
     check("on a phone How it works opens once and fits the screen", g.shown && g.fits, JSON.stringify(g));
+    // on a phone, with the guide put away: the figure in view, the Grip card on screen, everything big enough to tap
+    { await phone.evaluate(() => { document.getElementById("guide").hidden = true; return window.__meshgripApi.seat("r"); }); await phone.waitForTimeout(300);
+      const m = await phone.evaluate(() => { const box = q => document.querySelector(q).getBoundingClientRect(), v = box("#stage"), h = box("#help"), small = []; for (const e of document.querySelectorAll("#bar button, #panel button, #closeUp, #helpHead")) { const r = e.getBoundingClientRect(); if (r.width && !e.classList.contains("suite-fold") && r.height < 40) small.push(e.id || e.textContent.trim()); } return { help: h.width * h.height / v.width / v.height, grip: box("#gripCard").top, status: box("#propStatus").bottom, h: innerHeight, small }; });
+      check("on a phone the view's help is folded away: under 6% of the view (break phonefold)", m.help < 0.06, (m.help * 100).toFixed(0) + "%");
+      check("on a phone every button is at least 40 px high (break phonetap)", !m.small.length, m.small.join(", "));
+      check("on a phone the Grip card, with what the hand holds, is on screen under the figure (break phoneorder)", m.status < m.h, Math.round(m.status) + " of " + m.h);
+      // the hand on screen, before and after Look at the hand: its knuckles' width in pixels, and where they are
+      const hand = () => phone.evaluate(() => { const S = window.__meshgrip, v = n => { let b = null; S.figure.object.traverse(o => { if (o.isBone && o.name === n && !b) b = o; }); return window.__meshgripApi.screenOf(b.getWorldPosition(new THREE.Vector3())); }, a = v("index_01_r"), b = v("index_03_r"), c = document.getElementById("view").getBoundingClientRect(); return { size: Math.hypot(a.x - b.x, a.y - b.y), in: a.x > c.left && a.x < c.right && a.y > c.top && a.y < c.bottom }; });
+      const far = await hand(); await phone.tap("#closeUp"); const near = await hand(), word = await phone.textContent("#closeUp"); await phone.waitForTimeout(400); const [ink, paper] = await phone.$eval("#closeUp", e => { const c = getComputedStyle(e); return [c.color, c.backgroundColor]; }); if (!B) await phone.screenshot({ path: path.join(DIR, "docs", "img", "phone.png") }); await phone.tap("#closeUp"); const back = await hand();
+      check("Look at the hand brings the view close to it, and Whole figure goes back (break closeup)", near.in && near.size > 3 * far.size && word === "Whole figure" && ink !== paper && Math.abs(back.size - far.size) < 1, far.size.toFixed(0) + " px, then " + near.size.toFixed(0) + ", then " + back.size.toFixed(0)); }
   } finally { await browser.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
   done();
 })().catch(e => { console.log("FAIL the page checks stopped: " + e.message.split("\n")[0]); process.exit(1); });

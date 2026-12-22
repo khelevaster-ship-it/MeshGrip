@@ -59,7 +59,15 @@
     const q = camera.position.clone().addScaledVector(dir, o.dist / Math.max(0.2, dir.dot(fwd)));
     o.target.sub(q).multiplyScalar(f).add(q); o.dist = nd; placeCamera();
   }
-  function setView(name) { const o = S.orbit, h = S.home; if (!h) return; if (name === "reset") { o.target.copy(h.target); o.dist = h.dist; o.az = 0; o.el = 0.1; } placeCamera(); }
+  function setView(name) { const o = S.orbit, h = S.home; if (!h) return; if (name === "reset") { if (S.near) { S.near = false; showCloseUp(); } o.target.copy(h.target); o.dist = h.dist; o.az = 0; o.el = 0.1; } placeCamera(); }
+  // close to a hand, seen from its fingers' side, and back to the whole figure (break closeup)
+  function closeUp(on) {
+    const side = S.prop && S.prop.seat ? S.prop.seat.side : S.poseSide, r = S.figure && S.figure.report, b = r && r.ok && S.figure.bones.get(r.hands[side].chains.middle[0]); S.near = !!(on && b);
+    if (S.near) { S.figure.object.updateMatrixWorld(true); b.getWorldPosition(S.orbit.target); S.orbit.dist = 0.55 * (S.unit || 1); S.orbit.az = side === "r" ? -0.45 : 0.45; S.orbit.el = 0.05; placeCamera(); } else setView("reset");
+    showCloseUp();
+  }
+  function showCloseUp() { const e = $("closeUp"); e.hidden = !(S.figure && S.figure.report.ok && ((S.prop && S.prop.seat) || (S.pose && (S.pose.r || S.pose.l)))); if (e.hidden) S.near = false; e.textContent = S.near ? "Whole figure" : "Look at the hand"; e.setAttribute("aria-pressed", String(!!S.near)); }
+  $("closeUp").addEventListener("click", () => closeUp(!S.near));
   function resize() { const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); kick(); }
   new ResizeObserver(resize).observe(stage);
   let kickUntil = 0;
@@ -329,20 +337,20 @@
       // the fist along the palm's knuckle creases (fist_core.js); the hammer's thick handle (17 Dec) and a spear carried in
       // one hand the same fist, and a shield's handle; a pistol high in the web of the hand with the thumb forward (the owner's yes, 21 Dec);
       // other grips and older figures keep the grip below
-      const fistOn = window.FistCore && !S.noFist && FistCore.ready(S.figure.report, hand.side); let pistol = null, tooSmall = false;
+      const fistOn = window.FistCore && !S.noFist && FistCore.ready(S.figure.report, hand.side); let pistol = null, tooSmall = false, sz = null;
       if (recipe.id === "pistol" && fistOn && idx) {
         const tris = []; for (const i of pp.faces) tris.push(pp.P[i * 3], pp.P[i * 3 + 1], pp.P[i * 3 + 2]);
-        const how = S.prop.indexAt || "frame"; pistol = FistCore.hold(S.figure.report, hand.side, { P: pp.P, handle: idx, tris }, { pistol: { index: how } });
+        const how = S.prop.indexAt || "frame"; sz = FistCore.sized({ P: pp.P, handle: idx, tris }, recipe); pistol = FistCore.hold(S.figure.report, hand.side, sz.prop, { pistol: { index: how } });
         if (!pistol.fits) { pistol = null; tooSmall = true; } else pistol.how = how;
       }
       if (pistol) {
-        r = { M: pistol.M, report: { from: isClick ? "click" : "piece", sure: true, why: "", scale: 1, thick: pistol.thick, fist: true, indexAt: pistol.how } };
+        r = { M: pistol.M, report: { from: isClick ? "click" : "piece", sure: true, why: "", scale: sz.scale, thick: sz.thick, fist: true, indexAt: pistol.how } };
         S.prop.held = { side: hand.side, pose: pistol.pose, misses: [], repairs: [], notes: [], set: {} };
       } else if (recipe.id === "shield" && fistOn && idx) {
         // a shield: the same fist on its handle, its plate along the forearm (held by its middle: square to it, before the fist)
         const tris = []; for (const i of pp.faces) tris.push(pp.P[i * 3], pp.P[i * 3 + 1], pp.P[i * 3 + 2]);
-        const fh = FistCore.hold(S.figure.report, hand.side, { P: pp.P, handle: idx, tris }, { shield: true }), past = fh.shield && fh.shield.past || 0;
-        r = { M: fh.M, report: { from: isClick ? "click" : "piece", sure: true, why: "", scale: 1, thick: fh.thick, fist: true } };
+        sz = FistCore.sized({ P: pp.P, handle: idx, tris }, recipe); const fh = FistCore.hold(S.figure.report, hand.side, sz.prop, { shield: true }), past = fh.shield && fh.shield.past || 0;
+        r = { M: fh.M, report: { from: isClick ? "click" : "piece", sure: true, why: "", scale: sz.scale, thick: sz.thick, fist: true } };
         S.prop.held = { side: hand.side, pose: fh.pose, misses: [], repairs: [], notes: past > 0.004 ? [{ text: "The handle is " + Math.ceil(past * 1000) + " mm too close to the shield's back for this hand, so the back of the hand goes into it. Move the handle out that far." }] : [], set: {} };
       } else if ((recipe.id === "sword" || recipe.id === "staff") && window.FistCore && !S.noFist && FistCore.ready(S.figure.report, hand.side)) {
         const tris = []; for (const i of pp.faces) tris.push(pp.P[i * 3], pp.P[i * 3 + 1], pp.P[i * 3 + 2]);
@@ -355,6 +363,7 @@
         const h = GripCore.hold(S.figure.report, hand.side, seatHand(hand.side), { P: pp.P, handle: idx, tris, faces: pp.faces }, recipe, window.MeshGripTable, { clicked: isClick, set });
         r = h.seat; S.prop.held = { side: hand.side, pose: h.pose, misses: h.misses, repairs: h.repairs, notes: h.notes, set: set ? Object.assign({}, set) : {} };
       } else r = PropCore.seat(seatHand(hand.side), pp.P, idx, recipe, { clicked: isClick, faces: pp.faces });
+      if (sz && sz.scale !== 1 && r.report.fist) r.M = GlbCore.mul(r.M, [sz.scale, 0, 0, 0, 0, sz.scale, 0, 0, 0, 0, sz.scale, 0, 0, 0, 0, 1]);
       if (tooSmall) r.report.tooBig = true;
       const M = new THREE.Matrix4().fromArray(r.M).multiply(g.matrixWorld); M.decompose(g.position, g.quaternion, g.scale); g.updateMatrixWorld(true);
       S.prop.seatReport = r.report; S.prop.recipe = recipe.id;
@@ -386,6 +395,7 @@
     $("propBeside").disabled = !p.seat; updateExport();
   }
   function updateExport() {
+    showCloseUp();
     const posed = !!(S.pose && (S.pose.r || S.pose.l)), seated = !!(S.prop && S.prop.seat);
     $("export").disabled = !(S.figure && S.figure.report.ok && (seated || posed));
     $("export").title = $("export").disabled ? "Put a prop in a hand or shape a hand first" : "Export the figure" + (seated ? " with the prop on its hand" : "") + (posed ? " and the hand shape as a clip" : "") + " (.glb)";
@@ -647,7 +657,7 @@
     // the new hands' fist: made again as it was (and the second hand with it)
     if (w.prop && w.prop.seat && w.prop.report && w.prop.report.fist && S.figure.report.ok) {
       const h = handPlaces().find(x => x.side === w.prop.seat.side); besideFigure(true); seatIn(h, S.prop.clickAt || undefined); closeOn(h.side); if (w.prop.two) await holdTwo(w.prop.two.elbow);
-      const o = h.side === "r" ? "l" : "r"; if (!w.prop.two && w.pose && w.pose[o]) S.pose[o] = computePose(o, w.pose[o]); applyPose(); drawHands(); showProp(); showPose(); updateExport(); S.undo = []; updateUndo();
+      const o = h.side === "r" ? "l" : "r"; if (!w.prop.two && w.pose && w.pose[o]) S.pose[o] = computePose(o, w.pose[o]); if (!w.prop.two && w.pose && w.pose[h.side] && w.pose[h.side] !== S.prop.recipe) S.pose[h.side] = computePose(h.side, w.pose[h.side]); applyPose(); drawHands(); showProp(); showPose(); updateExport(); S.undo = []; updateUndo();
     } else if (w.pose && S.figure.report.ok) { for (const s of ["r", "l"]) { const held = S.prop && S.prop.seat && S.prop.seat.side === s && w.pose[s] === S.prop.recipe; S.pose[s] = computePose(s, w.pose[s], held ? { prop: { tris: propTris() } } : undefined); } applyPose(); drawHands(); showPose(); updateExport(); }
   }
   $("resume").addEventListener("click", resume);
@@ -840,9 +850,9 @@
     const touch = matchMedia("(pointer: coarse)").matches, el = $("help");
     el.innerHTML = '<button class="lg-head" id="helpHead" aria-expanded="true">Keys and mouse ▾</button><div class="lg-body">' +
       (touch ? TOUCH_LEGEND : LEGEND).map(([g, rows]) => '<div class="lg-group">' + esc(g) + "</div>" + rows.map(([k, v]) => '<div class="lg-row"><kbd>' + esc(k) + "</kbd><span>" + esc(v) + "</span></div>").join("")).join("") + "</div>";
-    let folded = false; try { folded = localStorage.getItem("meshgrip:legend") === "folded"; } catch (e) {}
-    const apply = () => { el.classList.toggle("folded", folded); $("helpHead").setAttribute("aria-expanded", String(!folded)); $("helpHead").textContent = "Keys and mouse " + (folded ? "▸" : "▾"); };
-    $("helpHead").addEventListener("click", () => { folded = !folded; try { localStorage.setItem("meshgrip:legend", folded ? "folded" : ""); } catch (e) {} apply(); });
+    let folded = matchMedia("(max-width: 760px)").matches; try { const kept = localStorage.getItem("meshgrip:legend"); if (kept !== null) folded = kept === "folded"; } catch (e) {}
+    const apply = () => { el.classList.toggle("folded", folded); $("helpHead").setAttribute("aria-expanded", String(!folded)); $("helpHead").textContent = (touch ? "Touch " : "Keys and mouse ") + (folded ? "▸" : "▾"); };
+    $("helpHead").addEventListener("click", () => { folded = !folded; try { localStorage.setItem("meshgrip:legend", folded ? "folded" : "open"); } catch (e) {} apply(); });
     apply();
   }
   setHelp();

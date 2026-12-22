@@ -442,6 +442,11 @@ const near = (x, m) => x <= m * h.L / 0.0904, onIt = g => po || opts.shield || B
   // a prop as it comes, made ready and held (what the page calls for a sword, a hammer or a carried spear): with no Handle
   // piece the handle is guessed (a carried shaft: its middle), a prop in the wrong size is sized to the measured handles,
   // and what the hand cannot do is said. recipe: from the grip table; opts.clicked: the handle is where the user clicked
+  // a prop in the wrong units, for the grips that call hold themselves (pistol, shield): sized as grip sizes it
+  function sized(prop, recipe) {
+    const P1 = Array.isArray(prop.P[0]) ? Float64Array.from(prop.P.flat()) : prop.P, thick = C.readProp(P1, prop.handle).thick, ref = recipe.seat.thick / 1000, s = BRK !== "fistsize" && (thick > 3 * ref || thick < ref / 3) ? ref / thick : 1;
+    return s === 1 ? { scale: 1, prop, thick } : { scale: s, thick, prop: { P: P1.map(x => x * s), handle: prop.handle, tris: Array.from(prop.tris, x => x * s) } };
+  }
   function grip(body, side, prop, recipe, opts) {
     opts = opts || {}; const sr = recipe.seat, W = body.skel.world, at = n => W[body.skel.byName.get(n + side)].slice(12, 15), Lh = len(sub(at("middle_01_"), at("hand_"))), k = Lh / 0.0904;
     let P1 = prop.P; if (Array.isArray(P1[0])) { P1 = new Float64Array(prop.P.length * 3); prop.P.forEach((p, i) => { P1[i * 3] = p[0]; P1[i * 3 + 1] = p[1]; P1[i * 3 + 2] = p[2]; }); }
@@ -488,6 +493,6 @@ const near = (x, m) => x <= m * h.L / 0.0904, onIt = g => po || opts.shield || B
 
   // the fist is for the new hands: a body with the palm's two bones (MeshTailor's tools/fix_knuckles.js or a current export)
   const ready = (body, side) => !!body && !!body.skel && body.skel.byName.has("ring_metacarpal_" + side) && body.skel.byName.has("pinky_metacarpal_" + side);
-  const api = { hold, grip, meets, measure, ready, K, solid, propFrame };
+  const api = { hold, grip, sized, meets, measure, ready, K, solid, propFrame };
   if (isNode) module.exports = api; else root.FistCore = api;
 })(typeof self !== "undefined" ? self : this);
