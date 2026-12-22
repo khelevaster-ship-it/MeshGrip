@@ -174,13 +174,21 @@
   }
   // (handle: the item's Handle piece from MeshShears, as its own file: it goes in the same prop, named Handle, so the hand
   // knows where to close)
+  // a metal prop needs something to reflect, or it looks black: a plain grey room with bright windows, made here once
+  let room = null;
+  function reflections() {
+    if (room) return room;
+    const s = new THREE.Scene(), slab = (w, h, d, x, y, z, k) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k, k), side: THREE.DoubleSide })); m.position.set(x, y, z); s.add(m); };
+    slab(20, 12, 20, 0, 0, 0, 0.32); slab(7, 0.2, 7, 0, 5.8, 0, 1.7); slab(0.2, 8, 5, -9.5, 0, 3, 1.5); slab(0.2, 8, 4, 9.5, 0, -2, 1.3); slab(4, 7, 0.2, 3, 0, 9.5, 1.2); slab(4, 7, 0.2, -3, 0, -9.5, 1.2);
+    const p = new THREE.PMREMGenerator(renderer); room = p.fromScene(s, 0.01).texture; p.dispose(); s.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); return room;
+  }
   async function openProp(file, handle) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     let object; try { object = await loadObject(file.name, bytes); } catch (e) { toast("That prop could not be opened: " + ((e && e.message) || "unknown format") + ".", 5000); return null; }
     const g = new THREE.Group(); g.name = "prop"; g.add(object);
     let handleKept = null;
     if (handle) { try { const hb = new Uint8Array(await handle.arrayBuffer()), h = await loadObject(handle.name, hb); handleKept = { name: handle.name, bytes: hb }; h.name = "Handle"; h.traverse(o => { if (o.isMesh && !/handle|hilt|grip|haft/i.test(o.name)) o.name = "Handle"; }); g.add(h); } catch (e) { toast("Its handle could not be opened, so the hand goes to the middle of the item.", 4000); } }
-    object.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.userData.prop = true; if (o.isSkinnedMesh) o.bindMode = "detached"; } });
+    object.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.userData.prop = true; for (const m of [].concat(o.material)) if (m && m.isMeshStandardMaterial && m.metalness > 0 && (m.metalnessMap || m.metalness > 0.3)) { m.envMap = reflections(); for (const k of ["map", "normalMap", "roughnessMap"]) if (m[k]) m[k].anisotropy = 8; } if (o.isSkinnedMesh) o.bindMode = "detached"; } });
     if (S.two) dropTwo(); S.twoNote = null;
     while (props.children.length) props.remove(props.children[0]);
     props.add(g); S.prop = { name: file.name, bytes, object: g, seat: null, handleFile: handleKept };
@@ -858,10 +866,10 @@
     showLoading("Loading the test model (Tobb, about 10 MB)…");
     try {
       if (!(window.MeshGripTestModel && window.MeshGripTestModel["tobb_dressed.glb"])) await testScript("test_model/tobb_dressed.js");
-      if (!(window.MeshGripTestModel && window.MeshGripTestModel["test_sword.glb"])) await testScript("test_model/test_sword.js");
+      if (!(window.MeshGripTestModel && window.MeshGripTestModel["Sword.glb"])) await testScript("test_model/sword.js");
       const bytesOf = n => { const b = atob(window.MeshGripTestModel[n]), u8 = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u8[i] = b.charCodeAt(i); return u8; };
       const r = await openFigure(new File([bytesOf("tobb_dressed.glb")], "tobb_dressed.glb")); showSteps(["cut", "dress"]);
-      await openProp(new File([bytesOf("test_sword.glb")], "test_sword.glb")); S.undo = []; updateUndo();
+      await openProp(new File([bytesOf("Sword.glb")], "Sword.glb")); S.undo = []; updateUndo();
       return r;
     } catch (e) { hideLoading(); toast((e && e.message) || "The test model could not be loaded.", 6000); return null; }
   }

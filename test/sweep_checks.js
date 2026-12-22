@@ -13,6 +13,7 @@ const BREAKS = {
   noguess: "with no Handle piece the whole prop is taken for its handle: a sword is held by its blade",
   corners: "a low-poly handle, with corners only at its ends, gets no points between them: a guess or a click finds no handle there",
   noslide: "a hand wider than the handle stays at its middle, its index side in the head",
+  gripfat: "the page's own sword has a grip as thick as a post",
   fistsize: "a prop in the wrong units is held at the size it came",
   rawpoints: "a body's points are read as they were bound, not where its scaled or posed joints now carry them",
   bareglove: "the fingers stop on the skin, not on the glove over it",
@@ -20,8 +21,8 @@ const BREAKS = {
 };
 module.exports = { BREAKS };
 if (require.main !== module) return;
-const PARTOF = { flattip: "shapes", strictouch: "shapes", thumbthrough: "short", silent: "short", noguess: "plain", corners: "plain", noslide: "short", fistsize: "plain", rawpoints: "units", bareglove: "glove", nobody: "meets", nocloth: "meets" };
-const parts = process.argv.slice(2).length ? process.argv.slice(2) : PARTOF[BRK] ? [PARTOF[BRK]] : ["shapes", "short", "plain", "units", "glove", "meets"], on = p => parts.includes(p);
+const PARTOF = { flattip: "shapes", strictouch: "shapes", thumbthrough: "short", silent: "short", noguess: "plain", corners: "plain", noslide: "short", fistsize: "plain", gripfat: "sword", rawpoints: "units", bareglove: "glove", nobody: "meets", nocloth: "meets" };
+const parts = process.argv.slice(2).length ? process.argv.slice(2) : PARTOF[BRK] ? [PARTOF[BRK]] : ["shapes", "short", "plain", "sword", "units", "glove", "meets"], on = p => parts.includes(p);
 const recipes = (T0.recipes ? T0 : globalThis.MeshGripTable || T0.MeshGripTable).recipes, SWORD = recipes.find(r => r.id === "sword"), STAFF = recipes.find(r => r.id === "staff");
 const file = who => path.join(F.DATA, who + "_palm.glb"), read = bytes => H.readBody(bytes, rules), mm = x => (x * 1000).toFixed(1);
 // a handle along x with a head on its + end: half-widths a (toward the palm) and b, square or round
@@ -58,6 +59,13 @@ if (on("plain")) {
     const bar = handle(0.6, 0.015, 0.015, { bare: true }), u = FC.grip(man, "r", { P: bar.P, tris: bar.tris, handle: null }, SWORD); check("an even bar with no Handle: held, and said to be unsure (break noguess)", u.report.sure === false && !!u.report.why, u.report.why); }
   if (BRK !== "noguess") { const k = 100, big = { P: sword.P.map(p => p.map(x => x * k)), tris: sword.tris.map(x => x * k), handle: sword.handle }; let c = null; try { c = FC.grip(man, "r", big, SWORD); } catch (e) { /* far too big to hold as it came */ }
     const z = FC.sized(big, SWORD); check("the same sizing for a pistol or a shield, which are held their own way (break fistsize)", z.scale < 0.012 && Math.abs(Math.max(...z.prop.tris) / Math.max(...sword.tris) - k * z.scale) < 1e-6, String(z.scale)); check("a sword in centimetres is sized to the hand and held as the one in metres is, all four fingers on it (break fistsize)", c && c.report.scale < 0.012 && c.report.scale > 0.008 && onIt(c).length === 4 && c.deep < 0.0026, c ? "sized by " + c.report.scale.toFixed(4) + "; " + say(c) : "it cannot be held at all"); }
+}
+if (on("sword")) {
+  // the sword the page opens with (tools/make_sword.py): a clean hold in a man's and a boy's hand, left and right
+  const p = propOf(path.join("..", "..", "test_model", "sword.glb")), h = p.handle.map(i => p.P[i]), wide = k => Math.max(...h.map(q => q[k])) - Math.min(...h.map(q => q[k]));
+  if (BRK === "gripfat") { for (const i of p.handle) { p.P[i] = [p.P[i][0] * 3.2, p.P[i][1], p.P[i][2] * 3.2]; } const near = q => Math.hypot(q[0], q[2]) < 0.0185 && q[1] > -0.0001 && q[1] < 0.1001; for (let i = 0; i < p.tris.length; i += 3) if (near(p.tris.slice(i, i + 3))) { p.tris[i] *= 3.2; p.tris[i + 2] *= 3.2; } }
+  check("the page's sword: a grip 10 cm long and 25 to 35 mm thick, 80 to 95 cm in all", Math.abs(wide(1) - 0.1) < 1e-3 && wide(0) < 0.035 && wide(2) > 0.025 && (L => L > 0.8 && L < 0.95)(Math.max(...p.P.map(q => q[1])) - Math.min(...p.P.map(q => q[1]))), mm(wide(1)) + " long, " + mm(wide(0)) + " by " + mm(wide(2)));
+  for (const [who, body] of [["man", man], ["boy", boy]]) for (const side of ["r", "l"]) { if (BRK && who + side !== "boyr") continue; const r = FC.grip(body, side, p, SWORD); check(who + ", " + (side === "r" ? "right" : "left") + " hand: the page's sword is held, all four fingers on it, no skin more than 2.6 mm deep, nothing to say (break gripfat)", onIt(r).length === 4 && r.deep < 0.0026 && !r.notes.length, say(r)); }
 }
 if (on("units")) {
   const p = handle(0.2, 0.015, 0.015), base = FC.grip(man, "r", p, SWORD), same = r => Math.max(...FOUR.concat("thumb").flatMap(f => r.hold.angles[f].map((x, i) => Math.abs(x - base.hold.angles[f][i]))));

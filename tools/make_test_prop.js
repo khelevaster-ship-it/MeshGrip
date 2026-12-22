@@ -1,6 +1,6 @@
 // Makes the test props: measuring shapes built from boxes, cylinders and discs (not art), each with a separate Handle
-// piece, as MeshShears exports a prop with its handle painted. A sword (also test_model/test_sword.js, base64, for Load
-// the test model from disk), and for stage 7 a pistol, a strap shield and a buckler, at real sizes (sources beside each).
+// piece, as MeshShears exports a prop with its handle painted. A sword (the page's
+// own is tools/make_sword.py), and for stage 7 a pistol, a strap shield and a buckler, at real sizes (sources beside each).
 // Writes test/data/test_<name>.glb.   node tools/make_test_prop.js
 "use strict";
 const fs = require("fs"), path = require("path"), G = require("../glb_core.js");
@@ -67,7 +67,6 @@ const bin = new Uint8Array(len); let o = 0; for (const c of chunks) { bin.set(c,
 json.buffers.push({ byteLength: bin.length });
 const glb = G.build(json, bin);
 fs.writeFileSync(path.join(DIR, "test", "data", "test_" + name + ".glb"), glb);
-if (name === "sword") fs.writeFileSync(path.join(DIR, "test_model", "test_sword.js"), "// The test prop (Load the test model): a plain sword with its Handle as a separate piece, base64, made by tools/make_test_prop.js.\n(window.MeshGripTestModel = window.MeshGripTestModel || {})['test_sword.glb'] = \"" + Buffer.from(glb).toString("base64") + "\";\n");
 console.log("test_" + name + ".glb " + glb.length + " bytes: " + about);
 }
 write("sword", pieces, "handle 10 cm, 3.2 cm thick, a cross 16 cm wide");

@@ -14,7 +14,7 @@ Grab a copy (the green **Code** button, then **Download ZIP**), unzip it and dou
 offline, and your model is never uploaded anywhere.
 
 Drop a **dressed.glb** from MeshTailor on the page (or any `.glb` on the same game skeleton), or press **Load the test
-model** to open Tobb, a character from our game, dressed in MeshTailor, with a plain test sword beside him.
+model** to open Tobb, a character from our game, dressed in MeshTailor, with a steel sword beside him.
 Click the sword to pick it up, click his hand to put it there, and press **Export**.
 
 **[GUIDE.md](GUIDE.md)** goes through it step by step: your own figure, your own prop, what each message means, and getting the
@@ -146,7 +146,8 @@ The page checks run in Chromium through Playwright (`npm i playwright`).
   `tools/measure_seat.py`.
 - `skeleton_rules.json` and `SKELETON.md` come from MeshTailor; `skeleton_names.js` is made from them by
   `tools/make_skeleton_names.py`.
-- `test_model/` is Tobb, dressed in MeshTailor (`tools/make_test_model.py`); `test/` holds the checks, `test/data`
+- `test_model/` is Tobb, dressed in MeshTailor (`tools/make_test_model.py`), and his sword (`tools/make_sword.py`, shape and
+  surface all made by code); `test/` holds the checks, `test/data`
   two test figures and the test props (`tools/make_test_prop.js`: a sword, a pistol, a strap shield and a buckler,
   measuring shapes at real sizes).
 - `docs/findings.md`: what each stage found out (file formats, the Unreal import, the hand data).

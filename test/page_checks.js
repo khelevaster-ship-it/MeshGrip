@@ -6,6 +6,7 @@ const fs = require("fs"), path = require("path"), os = require("os");
 const F = require("./fixtures.js"), { check, done } = require("./check.js");
 const BREAKS = {
   handlight: "the hands are not lit", refusal: "a refusal is shown as a pass", mittencard: "the card ignores a mitten",
+  greysword: "Load the test model still brings the plain grey measuring sword", nomirror: "a metal prop gets nothing to reflect, so its blade is drawn nearly black",
   testmodel: "Load the test model points at a missing file", pinsteal: "pin notes take every button, so right drag no longer turns",
   viewkeys: "R no longer resets the view", phonewide: "the panel too wide for a phone",
   pickup: "a click on the prop does not pick it up", handclick: "a click on a hand does not put the prop in it", undoseat: "putting the prop in a hand cannot be undone",
@@ -28,6 +29,8 @@ const EDITS = {
   handlight: ["app.js", "if (!r || !r.ok || !S.showHands) { kick(); return; }", "kick(); return;"],
   refusal: ["app.js", "v.className = \"verdict no\";", "v.className = \"verdict ok\";"],
   mittencard: ["app.js", "el.className = \"hand\" + (h.mitten ? \" mitten\" : \"\");", "el.className = \"hand\";"],
+  greysword: ["app.js", "await testScript(\"test_model/sword.js\")", "window.MeshGripTestModel[\"Sword.glb\"] = btoa(String.fromCharCode(...new Uint8Array(await (await fetch(\"data:model/gltf-binary;base64,GREY\")).arrayBuffer())))"],
+  nomirror: ["app.js", "m.envMap = reflections();", ""],
   testmodel: ["app.js", "await testScript(\"test_model/tobb_dressed.js\")", "await testScript(\"test_model/missing.js\")"],
   pinsteal: ["app.js", "    if (e.pointerType === \"touch\" && pointers.size === 2) { drag = { kind: \"two\" }; return; }\n", "    if (pinNotes && pinNotes.active()) { pinNotes.tryDrop(e.clientX, e.clientY); drag = { kind: \"none\" }; return; }\n    if (e.pointerType === \"touch\" && pointers.size === 2) { drag = { kind: \"two\" }; return; }\n"],
   viewkeys: ["app.js", "if (k === \"r\" || k === \"R\") { setView(\"reset\"); return; }", ""],
@@ -65,7 +68,7 @@ function copyPage() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "meshgrip-"));
   for (const f of ["index.html", "app.js", "style.css", "suite.css", "suite.js", "pipeline_core.js", "glb_core.js", "hand_core.js", "pose_core.js", "grip_table.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js", "labels.js", "held_core.js", "prop_core.js", "grip_core.js", "hand_frames.js", "hand_model.js", "fist_core.js", "reach_core.js"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
   for (const d of ["vendor", "test_model"]) { fs.mkdirSync(path.join(tmp, d)); for (const f of fs.readdirSync(path.join(DIR, d))) fs.copyFileSync(path.join(DIR, d, f), path.join(tmp, d, f)); }
-  if (B && EDITS[B]) { const [f, a, b] = EDITS[B], p = path.join(tmp, f), s = fs.readFileSync(p, "utf8"); if (!s.includes(a)) throw new Error("break " + B + " found nothing to change"); fs.writeFileSync(p, s.replace(a, b)); }
+  if (B && EDITS[B]) { const [f, a, b] = EDITS[B], p = path.join(tmp, f), s = fs.readFileSync(p, "utf8"); if (!s.includes(a)) throw new Error("break " + B + " found nothing to change"); fs.writeFileSync(p, s.replace(a, () => b.replace("GREY", () => fs.readFileSync(path.join(__dirname, "data", "test_sword.glb")).toString("base64")))); }
   return tmp;
 }
 (async () => {
@@ -86,6 +89,14 @@ function copyPage() {
     const lit = await page.evaluate(() => window.__meshgrip.handPoints || 0);
     check("the hands light up: each finger's skin drawn in its colour", lit > 1000, lit + " points");
     await page.screenshot({ path: path.join(tmp, "view.png") });
+    // the sword: ours, painted, in a blade's and a handle's own materials, its steel lit by the room it reflects
+    { const s = await page.evaluate(() => { const S = window.__meshgrip, A = window.__meshgripApi, o = A.orbit(), keep = Object.assign({}, o, { target: o.target.clone() }), out = { name: S.prop.name, parts: [], maps: 0 }, b = new THREE.Box3();
+        S.prop.object.traverse(x => { if (x.isMesh) { out.parts.push(x.name); if (x.material.map && x.material.normalMap && x.material.roughnessMap) out.maps++; if (x.name === "Sword") b.expandByObject(x); } });
+        const c = b.getCenter(new THREE.Vector3()), g = document.getElementById("view"), gl = g.getContext("webgl2") || g.getContext("webgl"), lum = []; o.target.copy(c); o.dist = 0.9 * (S.unit || 1); o.el = 0.1;
+        return (async () => { for (const az of [-1.2, -0.4, 0.4, 1.2, 2.4]) { o.az = az; A.rotateBy(0, 0); await new Promise(r => setTimeout(r, 250)); const px = new Uint8Array(4), p = A.screenOf(c), r = g.getBoundingClientRect(), k = g.width / r.width; gl.readPixels(Math.round((p.x - r.left) * k), Math.round(g.height - (p.y - r.top) * k), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); lum.push(Math.round((px[0] + px[1] + px[2]) / 3)); }
+          Object.assign(o, keep); A.rotateBy(0, 0); return Object.assign(out, { lum }); })(); });
+      check("Load the test model brings our own sword: a Sword and a Handle, both painted (break greysword)", s.name === "Sword.glb" && s.parts.slice().sort().join() === "Handle,Sword" && s.maps === 2, s.name + ": " + s.parts.join(", ") + ", " + s.maps + " painted");
+      check("its steel shows as steel from five sides: never near black, never burnt out white (break nomirror)", s.maps === 2 && s.lum.every(x => x > 70 && x < 252), "brightness " + s.lum.join(", ")); }
     // the prop: beside the figure, picked up, put in the right hand, exported on the hand bone
     check("the test sword waits beside the figure", await page.evaluate(() => !!(window.__meshgrip.prop && !window.__meshgrip.prop.seat)));
     const at = async v => page.evaluate(w => { const a = window.__meshgripApi; return a.screenOf(new THREE.Vector3(...w)); }, v);
