@@ -45,7 +45,7 @@ for (const [name, file, main, prop, pn] of [["man", "tobb_palm.glb", "r", spear,
   check(tag + "the second hand's palm line lies on the shaft within 3 mm and 3 degrees (break reachshort)", L.mm <= 3 && L.degrees <= 3, L.mm.toFixed(2) + " mm, " + L.degrees.toFixed(2) + " degrees");
   for (const s of [main, off]) {
     const q = FC.measure(body, s, r.turns, T), tg = r.hold[s].thumbGaps.map(x => x * 1000), w = wristOf(body, r.turns, s), wn = s === "r" ? "right" : "left";
-    check(tag + "the " + wn + " hand's skin is no deeper than 3 mm in the shaft, stretched under 3 times, few faces turned over (break sameplace)", q.deepest <= 0.003 && q.stretch < 3 && q.turned <= 6, (q.deepest * 1000).toFixed(1) + " mm, " + q.stretch.toFixed(2) + ", " + q.turned);
+    check(tag + "the " + wn + " hand's skin is no deeper than 3 mm in the shaft, stretched under 3 times, few small faces turned over at the finger roots (break sameplace)", q.deepest <= 0.003 && q.stretch < 3 && q.turned <= 18, (q.deepest * 1000).toFixed(1) + " mm, " + q.stretch.toFixed(2) + ", " + q.turned);
     check(tag + "the " + wn + " thumb lies on the shaft: its end within 1 mm, its middle arched no more than 8 mm off (break nohug)", tg[1] <= 1 && tg[0] <= 8 * mm, tg.map(x => x.toFixed(1)).join(" / ") + " mm");
     check(tag + "the " + wn + " wrist bends no more than 45 degrees (break wristfree)", w <= 45.5, w.toFixed(0) + " degrees");
   }

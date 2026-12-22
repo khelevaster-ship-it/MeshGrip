@@ -262,6 +262,13 @@ Also found:
     degrees; wrists 19 and 27 degrees). An index finger lying across the handle but pointing away touched it at all three
     bones and so passed as closed: with `even`, it closes at most 24 degrees behind the middle finger. The butt is kept off
     the belly by holding a long handle further out. The boy's second hand slides up to 9 cm from the first.
+    The palm and the thumb round a handle (22 Dec): the owner saw that they did not close right round it. Measured with rays
+    from the handle's middle line: the palm stood 10 mm off on average and the web of the thumb 14 mm, because the handle
+    was only moved out until the open palm was clear, and never back. Now it lies about 20 mm toward the wrist from the
+    knuckles (was 12), its thumb end tipped 4 degrees into the palm, and is moved in until the palm is pressed 1.3 mm; the
+    thumb is laid on it as on the shaft: 5 and 6 to 8 mm, the thumb within 3 mm on the test handles. Deeper still (30 mm)
+    closed the web more but left the fingers' first bones 6 to 12 mm off. The creases at the finger roots turn up to 17
+    tiny faces over (was 8). Shields and pistols keep the holds the owner approved.
     Shields (21 Dec): the same fist. The palm is cleared of the handle alone (cleared of the plate too, the search pushed the
     handle 2 cm out of the hand). The strap shield is turned the least that keeps its back off the fist and forearm: 12
     degrees on the man, 6 to 8 on the boy; 5.5 cm from the handle's middle to the back is 1.6 mm short for the man. The buckler of note 18

@@ -3,8 +3,8 @@
 // its middle, square to the forearm in front of the fist, the knuckles in the hollow of its boss.
 //   node test/shield_checks.js
 "use strict";
-const path = require("path"), G = require("../glb_core.js"), H = require("../hand_core.js"), FC = require("../fist_core.js"), F = require("./fixtures.js"), { check, done } = require("./check.js");
-const BREAKS = { shieldacross: "the plate stands across the arm", shieldtilt: "the plate is not turned to clear the fist and forearm", shieldends: "the shield's long part runs out past the fingers", bosssolid: "the hollow under an open boss counts as solid", nothumbfit: "the thumb is not laid over the fingers" };
+const path = require("path"), G = require("../glb_core.js"), H = require("../hand_core.js"), FC = require("../fist_core.js"), HF = require("../hand_frames.js"), P0 = require("../pose_core.js"), F = require("./fixtures.js"), { check, done } = require("./check.js");
+const BREAKS = { shieldacross: "the plate stands across the arm", shieldtilt: "the plate is not turned to clear the fist and forearm", shieldends: "the shield's long part runs out past the fingers", bosssolid: "the hollow under an open boss counts as solid", nothumbfit: "the thumb is not laid over the fingers", thumbindex: "the thumb aims at the index finger, not the middle finger's middle bone" };
 module.exports = { BREAKS };
 if (require.main !== module) return;
 const rules = require("../skeleton_rules.json"), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], mm = x => (x * 1000).toFixed(1);
@@ -21,6 +21,10 @@ for (const [name, side] of [["man", "l"], ["man", "r"], ["boy", "l"]]) for (cons
   const g = ["index", "middle", "ring", "pinky"].map(f => Math.max(...(h.gaps[f] || [1]).slice(name === "boy" ? 1 : 0)));
   check(tag + "the four fingers lie on the handle (within 2.5 mm)", Math.max(...g) <= 0.0025, g.map(mm).join(" / ") + " mm");
   check(tag + "no skin deeper than 2.5 mm in it, none stretched past 3 times (break bosssolid)", m.deepest <= 0.0025 && m.stretch < 3 && m.turned <= 8, mm(m.deepest) + " mm, " + m.stretch.toFixed(2) + ", " + m.turned + " turned");
+  if (name === "man" && kind === "shield") {
+    const b = who[name], W = b.skel.world, Wp = H.poseWorlds(b.skel, P0.turnsArray(b.skel, h.turns)), ch = b.hands[side].chains, j = ch.thumb[2], St = G.mul(Wp[j], G.invert(W[j])), T = HF.handFrames(b, side).fingers.thumb.tip, tip = turn(St, T).map((x, i) => x + St[12 + i]), far = f => Math.hypot(...[0, 1, 2].map(i => (Wp[ch[f][1]][12 + i] + Wp[ch[f][2]][12 + i]) / 2 - tip[i]));
+    check(tag + "the thumb's tip rests over the middle finger's middle bone, nearer it than the index finger's (break thumbindex)", far("middle") < far("index") && far("middle") < 0.03, "middle " + mm(far("middle")) + " mm, index " + mm(far("index")) + " mm");
+  }
   if (name === "man") check(tag + "the thumb folds over the fingers, its end within 12 mm of its place (break nothumbfit)", h.thumbOff !== null && h.thumbOff < 0.012 * k, h.thumbOff === null ? "none" : mm(h.thumbOff) + " mm");
   if (kind === "shield") {
     check(tag + "read as a strap shield; its flat back along the forearm (within 20 degrees), behind the back of the hand (break shieldacross)", !h.shield.centred && off < 20 && dot(n, h.seat.palm) < -0.8, off.toFixed(0) + " degrees off the forearm");

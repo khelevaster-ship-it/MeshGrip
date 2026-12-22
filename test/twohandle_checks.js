@@ -36,7 +36,7 @@ function one([name, file, main, propFile, flip]) {
   check(tag + "both fists are on the handle, the first nearer the working end, their knuckles clear of each other", b[1] < a[0] && b[0] > end[0] && a[1] < end[1], [end[0], b[0], b[1], a[0], a[1], end[1]].map(x => Math.round(x * 1000)).join(" "));
   for (const s of [main, off]) {
     const q = FC.measure(body, s, r.turns, T), w = wristOf(body, W, s), wn = s === "r" ? "right" : "left", A = r.hold[s].angles;
-    check(tag + "the " + wn + " hand's skin is no deeper than 3 mm in it, stretched under 3 times, few faces turned over", q.deepest <= 0.003 && q.stretch < 3 && q.turned <= 10, (q.deepest * 1000).toFixed(1) + " mm, " + q.stretch.toFixed(2) + ", " + q.turned);
+    check(tag + "the " + wn + " hand's skin is no deeper than 3 mm in it, stretched under 3 times, few small faces turned over at the finger roots", q.deepest <= 0.003 && q.stretch < 3 && q.turned <= 18, (q.deepest * 1000).toFixed(1) + " mm, " + q.stretch.toFixed(2) + ", " + q.turned);
     check(tag + "the " + wn + " wrist bends no more than 45 degrees", w <= 45.5, w.toFixed(0) + " degrees");
     check(tag + "the " + wn + " index finger closes with the middle one (break indexout)", A.middle[0] - A.index[0] <= 28, "first joints " + A.index[0] + " and " + A.middle[0]);
   }

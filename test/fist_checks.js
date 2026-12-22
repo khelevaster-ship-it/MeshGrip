@@ -1,17 +1,18 @@
 // A fist on a handle (fist_core.js, the owner's approved sword try 4): the handle along the palm's knuckle creases,
-// every finger bone on the handle, the thumb over the middle finger's middle bone, the blade's edges along the forearm,
+// nested in the web of the thumb and pressed into the palm (the owner, 22 Dec), every finger bone on the handle, the
+// thumb closed on it at the index finger's tip, the blade's edges along the forearm,
 // and the hard checks (no skin deep in the prop, no torn or turned skin). On the man and the boy with the palm bones
 // (test/data/tobb_palm.glb, test/data/boy_palm.glb: MeshTailor's tools/fix_knuckles.js) and the test sword.
 //   node test/fist_checks.js
 "use strict";
-const G = require("../glb_core.js"), H = require("../hand_core.js"), P = require("../pose_core.js"), HF = require("../hand_frames.js"), FC = require("../fist_core.js"), F = require("./fixtures.js"), { check, done } = require("./check.js");
+const G = require("../glb_core.js"), H = require("../hand_core.js"), P = require("../pose_core.js"), FC = require("../fist_core.js"), F = require("./fixtures.js"), { check, done } = require("./check.js");
 const rules = require("../skeleton_rules.json"), path = require("path");
 const BREAKS = {
   squareseat: "the handle sits across the middle of the palm, not in the knuckle creases",
   noclear: "the handle is not moved out of the open hand's palm before the fingers close",
   nofit: "the fingers are not fitted to the handle (they stay in the opened fist)",
   nothumbfit: "the thumb is not searched onto the fingers (it stays where the fist put it)",
-  thumbindex: "the thumb aims at the index finger, not the middle finger's middle bone",
+  hollow: "the handle stays out in the crook of the fingers: a hollow at the palm and a hole at the web of the thumb",
   edgeroll: "the blade is turned a quarter round its handle: its edges do not run along the forearm",
   nogrid: "every ray tests every face of the prop (no grid of faces by where they lie): a big prop takes minutes",
   noblend: "the thumb aims over the middle finger on every handle, however thick (it cannot reach that far round a thick one)",
@@ -32,43 +33,52 @@ function readProp(file) {
   const tris = []; for (const i of tri) tris.push(...pts[i]); return { P: pts, tris, handle };
 }
 const sword = readProp(path.join(F.DATA, "test_sword.glb")), mm = x => (x * 1000).toFixed(1);
+// how hollow the hand is round a handle: rays out from the handle's middle line at seven places along it
+function hollowOf(body, side, r) {
+  const m = body.meshes.find(x => /body/i.test(x.name)) || body.meshes[0], skel = body.skel, Q = H.skinPoints(m, skel, H.poseWorlds(skel, P.turnsArray(skel, r.turns))), k = r.seat.handLength / 0.0904, rad = r.thick / 2, c = r.seat.centre, d = r.seat.dir;
+  const add = (a, b, t) => a.map((x, i) => x + b[i] * t), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], e1 = nz(perp(r.seat.palm, d)); let e2 = nz(cross(d, e1)); if (dot(e2, r.seat.f0) < 0) e2 = e2.map(x => -x);
+  const at = v => [Q[v * 3], Q[v * 3 + 1], Q[v * 3 + 2]], tr = []; for (let t = 0; t < m.T.length; t += 3) { const v = [at(m.T[t]), at(m.T[t + 1]), at(m.T[t + 2])]; if (len(sub(v[0], c)) < 0.14 * k) tr.push(v); }
+  const off = (along, deg) => { const o = add(c, d, along * k / 1000), w = deg * Math.PI / 180, u = add(e1.map(x => x * Math.cos(w)), e2, Math.sin(w)); let b = 9; for (const [p, q, s] of tr) { const a1 = sub(q, p), a2 = sub(s, p), pv = cross(u, a2), det = dot(a1, pv); if (Math.abs(det) < 1e-14) continue; const tv = sub(o, p), x = dot(tv, pv) / det; if (x < 0 || x > 1) continue; const qv = cross(tv, a1), y = dot(u, qv) / det; if (y < 0 || x + y > 1) continue; const t = dot(a2, qv) / det; if (t > rad * 0.3 && t < b) b = t; } return Math.min(0.03, b - rad); };
+  const mean = (ts, as) => { let s = 0; for (const t of ts) for (const a of as) s += off(t, a); return s / ts.length / as.length; }; return { palm: mean([-30, -20, -10, 0, 10, 20, 30], [150, 180, 210, 240]), web: mean([10, 20, 30, 40], [180, 210, 240, 270]) };
+}
+// a big prop (a scanned or generated one has tens of thousands of faces): the sword's faces split until it has over
+// 8,000, held as fast as a small one and in the same place
+// (in a process of its own, stopped after a minute: break nogrid would take many)
+if (process.argv[2] === "big") { const big = { P: sword.P, handle: sword.handle, tris: sword.tris.slice() };
+  const split = tr => { const o = []; for (let i = 0; i < tr.length; i += 9) { const a = tr.slice(i, i + 3), b = tr.slice(i + 3, i + 6), c = tr.slice(i + 6, i + 9), m = (p, q) => p.map((x, k) => (x + q[k]) / 2), ab = m(a, b), bc = m(b, c), ca = m(c, a); for (const t of [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]) o.push(...t[0], ...t[1], ...t[2]); } return o; };
+  while (big.tris.length / 9 < 8000) big.tris = split(big.tris);
+  const body = H.readBody(F.read(path.join(F.DATA, "tobb_palm.glb")), rules), t0 = Date.now(), r = FC.hold(body, "r", big), s = (Date.now() - t0) / 1000;
+  const r0 = FC.hold(body, "r", sword), dc = len(sub(r.seat.centre, r0.seat.centre));
+  check("a sword split into " + big.tris.length / 9 + " faces is held in under 15 s, in the same place (within 1 mm)", s < 15 && dc < 0.001, s.toFixed(1) + " s, " + mm(dc) + " mm apart");
+  done(); }
 for (const [who, file] of [["man", "tobb_palm.glb"], ["boy", "boy_palm.glb"]]) {
   const body = H.readBody(F.read(path.join(F.DATA, file)), rules), side = "r", t0 = Date.now(), r = FC.hold(body, side, sword), s = (Date.now() - t0) / 1000, L = r.seat.handLength, k = L / 0.0904;
   check(who + ": one hold takes under 20 s", s < 20, s.toFixed(1) + " s");
   // the seat: along the knuckles' line, in the creases (12 mm toward the wrist on the man, scaled by hand length)
   const [ik, pk] = r.seat.knuckles, kl = nz(sub(ik, pk)), ang = Math.acos(Math.min(1, Math.abs(dot(nz(r.seat.dir), kl)))) * 180 / Math.PI;
   const back = -dot(sub(r.seat.centre, ik.map((x, i) => (x + pk[i]) / 2)), r.seat.f0);
-  check(who + ": the handle lies along the knuckles' line", ang < 3, ang.toFixed(1) + " deg");
-  check(who + ": the handle lies in the palm's creases, 8 to 16 mm (man's size) toward the wrist from the knuckles", back > 0.008 * k && back < 0.016 * k, mm(back) + " mm");
+  check(who + ": the handle lies along the knuckles' line, within 5 degrees (4 of them into the palm at the thumb's side)", ang < 5, ang.toFixed(1) + " deg");
+  check(who + ": the handle lies in the palm's creases, 16 to 24 mm (man's size) toward the wrist from the knuckles", back > 0.016 * k && back < 0.024 * k, mm(back) + " mm");
   // the hard checks
   const ms = FC.measure(body, side, r.turns, r.tris);
   check(who + ": no hand skin deeper than 2.5 mm (man's size) in the prop", ms.deepest <= 0.0025 * k, ms.inside + " points in, deepest " + mm(ms.deepest) + " mm");
   check(who + ": no hand skin stretched past 3 times", ms.stretch < 3, ms.stretch.toFixed(2) + " x");
-  check(who + ": at most 8 hand triangles turned over", ms.turned <= 8, ms.turned + "");
+  check(who + ": at most 18 hand triangles turned over (tiny ones, in the creases at the finger roots)", ms.turned <= 18, ms.turned + "");
   // the blade's edges along the forearm
   const M = r.M, e = nz([0, 1, 2].map(i => M[i] * r.seat.edge[0] + M[4 + i] * r.seat.edge[1] + M[8 + i] * r.seat.edge[2])), fa = nz(perp(r.seat.forearm, nz(r.seat.dir)));
   check(who + ": the blade's edges run along the forearm", Math.abs(dot(e, fa)) > 0.95, Math.abs(dot(e, fa)).toFixed(2));
   // the fingers on the handle: the man (an adult's handle) every bone; the boy (the same sword, thick for his hand: it
   // opens his fist) every middle and end bone, the first bones within 7 mm of his size
   const gaps = Object.entries(r.gaps).map(([f, g]) => f + " " + (g ? g.map(mm).join("/") : "none")).join(", ");
-  const ok = who === "man" ? Object.values(r.gaps).every(g => g && g.every(x => x <= 0.0015)) : Object.values(r.gaps).every(g => g && g[1] <= 0.0015 && g[2] <= 0.0015 && g[0] <= 0.007);
-  check(who + (who === "man" ? ": every finger bone touches the handle (within 1.5 mm)" : ": the middle and end bones touch the handle, the first bones within 7 mm"), ok, gaps);
-  // the thumb: its tip nearer the middle finger's middle bone than the index finger's, over the fingers (man)
-  if (who === "man") {
-    const W = body.skel.world, inv = W.map(x => G.invert(x)), Wp = H.poseWorlds(body.skel, P.turnsArray(body.skel, r.turns)), ch = body.hands[side].chains, fr = HF.handFrames(body, side);
-    const j = ch.thumb[2], St = G.mul(Wp[j], inv[j]), T3 = fr.fingers.thumb.tip, tip = [0, 1, 2].map(i => St[i] * T3[0] + St[4 + i] * T3[1] + St[8 + i] * T3[2] + St[12 + i]);
-    const midOf = f => [0, 1, 2].map(i => (Wp[ch[f][1]][12 + i] + Wp[ch[f][2]][12 + i]) / 2), dM = len(sub(tip, midOf("middle"))), dI = len(sub(tip, midOf("index")));
-    check("man: the thumb's tip rests over the middle finger's middle bone (nearer it than the index finger's, within 25 mm)", dM < dI && dM < 0.025, "middle " + mm(dM) + " mm, index " + mm(dI) + " mm");
-  }
+  const ok = who === "man" ? Object.values(r.gaps).every(g => g && g[1] <= 0.0015 && g[2] <= 0.0015 && g[0] <= 0.005) : Object.values(r.gaps).every(g => g && g[1] <= 0.0015 && g[2] <= 0.0015 && g[0] <= 0.007);
+  check(who + (who === "man" ? ": every finger's middle and end bones touch the handle (within 1.5 mm), the first bones within 5 mm" : ": the middle and end bones touch the handle, the first bones within 7 mm"), ok, gaps);
+  // the thumb closed on the handle, and the palm round it: from the handle's middle line, how far past its surface the
+  // skin is, on the palm's side (150 to 240 degrees) and at the web of the thumb
+  check(who + ": the thumb's two outer bones lie on the handle (within 3 mm)", r.thumbGaps.every(x => x <= 0.003 * k), r.thumbGaps.map(mm).join(" / ") + " mm");
+  const h = hollowOf(body, side, r); check(who + ": the palm closes round the handle, 6.5 mm off it on average at most, and 9 mm at the web of the thumb (break hollow)", h.palm <= 0.0065 && h.web <= 0.009, mm(h.palm) + " / " + mm(h.web) + " mm");
+  const sum = f => r.angles[f][0] + r.angles[f][1] + r.angles[f][2]; check(who + ": the index finger closes with the middle one (at least half its bend)", sum("index") >= 0.5 * sum("middle"), sum("index").toFixed(0) + " and " + sum("middle").toFixed(0) + " degrees");
 }
-// a big prop (a scanned or generated one has tens of thousands of faces): the sword's faces split until it has over
-// 8,000, held as fast as a small one and in the same place
-{ const big = { P: sword.P, handle: sword.handle, tris: sword.tris.slice() };
-  const split = tr => { const o = []; for (let i = 0; i < tr.length; i += 9) { const a = tr.slice(i, i + 3), b = tr.slice(i + 3, i + 6), c = tr.slice(i + 6, i + 9), m = (p, q) => p.map((x, k) => (x + q[k]) / 2), ab = m(a, b), bc = m(b, c), ca = m(c, a); for (const t of [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]) o.push(...t[0], ...t[1], ...t[2]); } return o; };
-  while (big.tris.length / 9 < 8000) big.tris = split(big.tris);
-  const body = H.readBody(F.read(path.join(F.DATA, "tobb_palm.glb")), rules), t0 = Date.now(), r = FC.hold(body, "r", big), s = (Date.now() - t0) / 1000;
-  const r0 = FC.hold(body, "r", sword), dc = len(sub(r.seat.centre, r0.seat.centre));
-  check("a sword split into " + big.tris.length / 9 + " faces is held in under 15 s, in the same place (within 1 mm)", s < 15 && dc < 0.001, s.toFixed(1) + " s, " + mm(dc) + " mm apart"); }
+{ const o = require("child_process").spawnSync(process.execPath, [__filename, "big"], { timeout: 60000, encoding: "utf8" }), l = (o.stdout || "").split("\n").find(x => /^(PASS|FAIL) /.test(x)); check(l ? l.slice(5) : "a sword split into over 8,000 faces is held within a minute (break nogrid)", !!l && l.startsWith("PASS")); }
 // thick handles (the owner's hammer try 3, approved 17 Dec 2026; grips/reference/contactpose_thick.md): a round handle
 // with a head, 58 mm thick (the owner's mallet) and 45 mm (between that and the sword's 32 mm). The thicker the handle,
 // the more it slants across the palm and the further the thumb wraps round it instead of over the middle finger.
