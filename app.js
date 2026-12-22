@@ -214,6 +214,8 @@
   }
   function handNear(point) { let best = null, bd = Infinity; for (const h of handPlaces()) { const d = h.palm.distanceTo(point); if (d < h.reach && d < bd) { bd = d; best = h; } } return best; }
   // the prop's grip recipe: by its label (the shared labels.js) or the name it came with
+  // where the user clicked the handle, kept on the prop itself (it moves and may be sized), in the world as it now stands
+  function clickWorld() { const c = S.prop && S.prop.clickAt; if (!c) return undefined; S.prop.object.updateMatrixWorld(true); return S.prop.object.localToWorld(new THREE.Vector3(...c)).toArray(); }
   function propRecipe() {
     const p = S.prop, T = window.MeshGripTable; if (!p || !T) return null;
     const nm = (p.label || p.name.replace(/\.[^.]+$/, "")).replace(/buckler/i, "Shield").replace(/(long|great|broad|short|battle|war)(?=sword|axe|hammer)/i, ""), h = window.MeshLabels && MeshLabels.heldByName(nm); // (a buckler is a shield, a longsword a sword, a battleaxe an axe: the shared labels know the plain names)
@@ -298,7 +300,7 @@
   // back to one hand: both arms as they came, the first hand's own grip
   function holdOne() {
     if (!S.two) return; const side = S.prop.seat.side; S.two = null; S.twoNote = null; S.pose = { r: null, l: null }; propToHand(null);
-    if (onHandle()) { const h = handPlaces().find(x => x.side === side); besideFigure(true); seatIn(h, S.prop.clickAt || undefined); closeOn(side); }
+    if (onHandle()) { const h = handPlaces().find(x => x.side === side); besideFigure(true); seatIn(h, clickWorld()); closeOn(side); }
     else if (S.prop.held && S.prop.held.side === side) closeOn(side); else { const h = handPlaces().find(x => x.side === side); if (h) { seatIn(h); closeOn(side); } }
     applyPose(); drawHands(); showPose(); showProp(); remember();
   }
@@ -316,7 +318,7 @@
   }
   function setIndex(at) {
     const p = S.prop, r = p && p.seat && p.seatReport; if (!r || !r.indexAt || r.indexAt === at) return; const side = p.seat.side, h = handPlaces().find(x => x.side === side); if (!h) return;
-    pushUndo(); p.indexAt = at; besideFigure(true); seatIn(h, p.clickAt || undefined); closeOn(h.side); showProp(); remember(); kick();
+    pushUndo(); p.indexAt = at; besideFigure(true); seatIn(h, clickWorld()); closeOn(h.side); showProp(); remember(); kick();
   }
   $("indexFrame").addEventListener("click", () => setIndex("frame")); $("indexTrigger").addEventListener("click", () => setIndex("trigger"));
 
@@ -328,7 +330,7 @@
     if (recipe && !S.noSeat && window.PropCore) {
       const pp = propPoints(); let idx = pp.handle.length >= 8 ? pp.handle : null;
       if (clicked) idx = PropCore.handleAt(pp.P, clicked, seatHand(hand.side).palmSkin.length ? PropCore.palmFrame(seatHand(hand.side)).L : 0.09);
-      else if (!idx && S.prop.clickAt) idx = PropCore.handleAt(pp.P, S.prop.clickAt, PropCore.palmFrame(seatHand(hand.side)).L);
+      else if (!idx && S.prop.clickAt) idx = PropCore.handleAt(pp.P, clickWorld(), PropCore.palmFrame(seatHand(hand.side)).L);
       S.prop.handleIdx = idx;
       const isClick = !!(clicked || (!pp.handle.length && S.prop.clickAt)); let r; S.prop.held = null;
       // stage 7: seat and close together, with the automatic repairs (slide along the handle, turn a round handle); what
@@ -633,13 +635,15 @@
 
   /* ---------- kept in this browser: the figure, the prop and where it is ---------- */
   function idb() { return new Promise((res, rej) => { const q = indexedDB.open("meshgrip", 1); q.onupgradeneeded = () => q.result.createObjectStore("work"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
+  // the work as it stands: the files as they came, and what was done with them (kept in the browser, and in a project file)
+  const kept = () => ({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, steps: S.steps, prop: S.prop ? { name: S.prop.name, bytes: S.prop.bytes, handle: S.prop.handleFile || null, label: S.prop.label || null, clickAt: S.prop.clickAt || null, report: S.prop.seatReport ? JSON.parse(JSON.stringify(S.prop.seatReport)) : null, m: S.prop.object.matrix.toArray(), seat: S.prop.seat ? { side: S.prop.seat.side, local: S.prop.seat.local.toArray() } : null, two: S.two ? { elbow: S.two.asked } : null } : null, pose: S.pose ? { r: S.pose.r && S.pose.r.recipe, l: S.pose.l && S.pose.l.recipe } : null, set: { r: S.pose && S.pose.r && S.pose.r.set || null, l: S.pose && S.pose.l && S.pose.l.set || null }, at: Date.now() });
   let rememberTimer = 0;
   function remember() {
     if (S.noRemember) return; clearTimeout(rememberTimer);
     rememberTimer = setTimeout(async () => {
       try {
         const db = await idb(), t = db.transaction("work", "readwrite");
-        t.objectStore("work").put({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, steps: S.steps, prop: S.prop ? { name: S.prop.name, bytes: S.prop.bytes, handle: S.prop.handleFile || null, label: S.prop.label || null, clickAt: S.prop.clickAt || null, report: S.prop.seatReport ? JSON.parse(JSON.stringify(S.prop.seatReport)) : null, m: S.prop.object.matrix.toArray(), seat: S.prop.seat ? { side: S.prop.seat.side, local: S.prop.seat.local.toArray() } : null, two: S.two ? { elbow: S.two.asked } : null } : null, pose: S.pose ? { r: S.pose.r && S.pose.r.recipe, l: S.pose.l && S.pose.l.recipe } : null, at: Date.now() }, "last");
+        t.objectStore("work").put(kept(), "last");
         await new Promise(r => { t.oncomplete = r; t.onerror = r; }); S.savedAt = Date.now();
       } catch (e) { /* a private window: nothing is kept, and nothing breaks */ }
     }, 400);
@@ -647,6 +651,10 @@
   async function recall() { try { const db = await idb(); return await new Promise(res => { const q = db.transaction("work").objectStore("work").get("last"); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } }
   async function resume() {
     const w = await recall(); if (!w || !w.figure) { toast("Nothing was kept in this browser.", 2500); return; }
+    await bringBack(w);
+  }
+  // the work put back as it was, from the browser or from a project file
+  async function bringBack(w) {
     await openFigure(new File([w.figure.bytes], w.figure.name)); if (w.steps) showSteps(w.steps);
     if (w.prop) {
       await openProp(new File([w.prop.bytes], w.prop.name), w.prop.handle ? new File([w.prop.handle.bytes], w.prop.handle.name) : null); S.undo = []; updateUndo();
@@ -656,10 +664,27 @@
     }
     // the new hands' fist: made again as it was (and the second hand with it)
     if (w.prop && w.prop.seat && w.prop.report && w.prop.report.fist && S.figure.report.ok) {
-      const h = handPlaces().find(x => x.side === w.prop.seat.side); besideFigure(true); seatIn(h, S.prop.clickAt || undefined); closeOn(h.side); if (w.prop.two) await holdTwo(w.prop.two.elbow);
+      const h = handPlaces().find(x => x.side === w.prop.seat.side); besideFigure(true); seatIn(h, clickWorld()); closeOn(h.side); if (w.prop.two) await holdTwo(w.prop.two.elbow);
       const o = h.side === "r" ? "l" : "r"; if (!w.prop.two && w.pose && w.pose[o]) S.pose[o] = computePose(o, w.pose[o]); if (!w.prop.two && w.pose && w.pose[h.side] && w.pose[h.side] !== S.prop.recipe) S.pose[h.side] = computePose(h.side, w.pose[h.side]); applyPose(); drawHands(); showProp(); showPose(); updateExport(); S.undo = []; updateUndo();
     } else if (w.pose && S.figure.report.ok) { for (const s of ["r", "l"]) { const held = S.prop && S.prop.seat && S.prop.seat.side === s && w.pose[s] === S.prop.recipe; S.pose[s] = computePose(s, w.pose[s], held ? { prop: { tris: propTris() } } : undefined); } applyPose(); drawHands(); showPose(); updateExport(); }
+    if (w.set) for (const side of ["r", "l"]) for (const [f, x] of Object.entries(w.set[side] || {})) if (S.pose[side]) setByHand(side, f, x.curl, x.spread);
+    showPose(); updateExport(); S.undo = []; updateUndo();
   }
+  // ---------- a project file: the figure, the prop and the work, in one zip that opens here again ----------
+  const PROJECT = "meshgrip_project.json";
+  function projectFile() {
+    const w = kept(), files = {}, put = (dir, f) => { if (!f) return null; files[dir + "/" + f.name] = f.bytes; return { name: f.name, file: dir + "/" + f.name }; };
+    const doc = Object.assign({ format: "meshgrip-project", version: 1 }, w, { figure: put("figure", w.figure), prop: w.prop ? Object.assign({}, w.prop, { bytes: undefined }, put("prop", w.prop), { handle: put("handle", w.prop.handle) }) : null });
+    files[PROJECT] = new TextEncoder().encode(JSON.stringify(doc, null, 1)); return fflate.zipSync(files, { level: 1 });
+  }
+  async function openProject(ent) {
+    let d; try { d = JSON.parse(new TextDecoder().decode(ent[PROJECT])); } catch (e) { toast("That project file can't be read. Save it again from MeshGrip.", 5000); return null; }
+    if (d.format !== "meshgrip-project" || !(d.version <= 1)) { toast("This project was saved by a newer MeshGrip. Reload the page to get the latest one, then open it again.", 6000); return null; }
+    const get = f => f && ent[f.file] ? { name: f.name, bytes: ent[f.file] } : null, fig = get(d.figure); if (!fig) { toast("The figure is missing from that project file. Save it again from MeshGrip.", 5000); return null; }
+    const p = get(d.prop); await bringBack(Object.assign({}, d, { figure: fig, prop: p ? Object.assign({}, d.prop, p, { handle: get(d.prop.handle) }) : null })); remember(); toast("Opened the project.", 2500); return S.figure;
+  }
+  $("saveProject").addEventListener("click", () => { closeMenu(); if (!S.figure) { toast("Open a figure first.", 2500); return; } download(projectFile(), S.figure.name.replace(/\.glb$/i, "") + "_project.zip"); });
+  $("openProject").addEventListener("click", () => { closeMenu(); $("modelInput").click(); });
   $("resume").addEventListener("click", resume);
   recall().then(w => { if (w && w.figure) $("resume").hidden = false; });
 
@@ -713,7 +738,7 @@
   }
   function clickHandle(point) {
     const h = handPlaces().find(x => x.side === S.prop.seat.side); if (!h) return; pushUndo();
-    S.prop.clickAt = [point.x, point.y, point.z]; seatIn(h, S.prop.clickAt); closeOn(h.side); showProp(); remember(); kick(); toast("The handle is where you clicked.", 2500);
+    S.prop.object.updateMatrixWorld(true); S.prop.clickAt = S.prop.object.worldToLocal(point.clone()).toArray(); seatIn(h, clickWorld()); closeOn(h.side); showProp(); remember(); kick(); toast("The handle is where you clicked.", 2500);
   }
   function carry(cx, cy) {
     const rc = rayAt(cx, cy), at = rc.ray.origin.clone().addScaledVector(rc.ray.direction, S.hold.dist);
@@ -783,6 +808,7 @@
   // opens, then the first held item with its Handle; worn pieces stay out (they are fitted in MeshTailor)
   async function openZip(f) {
     let ent; try { ent = fflate.unzipSync(new Uint8Array(await f.arrayBuffer())); } catch (e) { toast("That zip could not be opened.", 4000); return null; }
+    if (ent[PROJECT]) return openProject(ent);
     const pipe = PipelineCore.read(ent); if (!pipe.ok) { toast(pipe.say, 7000); return null; }
     if (pipe.figure) for (const n of Object.keys(ent)) if (/\.glb$/i.test(n) && n !== pipe.figure && isRigged(ent[n])) delete ent[n];   // pipeline.json says which file is the figure
     const files = {}; for (const n in ent) if (!/\/$/.test(n)) files[n.split("/").pop()] = new File([ent[n]], n.split("/").pop());
@@ -879,6 +905,6 @@
   /* ---------- start ---------- */
   resize(); placeCamera(); applyTheme(); requestAnimationFrame(frame);
   showProp(); updateUndo(); showPose();
-  window.__meshgripApi = { holdTwo, holdOne, setElbow, setByHand, automatic, dragTip, startDrag: (side, f) => { S.dragTip = { side, f }; }, openFigure, openProp, loadTestModel, pinNotes: () => pinNotes, camera, legend: LEGEND, rotateBy, orbit: () => S.orbit, handPlaces, exportBytes, exportFiles, seat: side => { const h = handPlaces().find(x => x.side === side); if (h && S.prop) { pushUndo(); seatIn(h); closeOn(side); showProp(); remember(); kick(); } }, undo, redo, resume, recall, setPose, pose: () => S.pose,
+  window.__meshgripApi = { clickHandle, holdTwo, holdOne, setElbow, projectFile, setByHand, automatic, dragTip, startDrag: (side, f) => { S.dragTip = { side, f }; }, openFigure, openProp, loadTestModel, pinNotes: () => pinNotes, camera, legend: LEGEND, rotateBy, orbit: () => S.orbit, handPlaces, exportBytes, exportFiles, seat: side => { const h = handPlaces().find(x => x.side === side); if (h && S.prop) { pushUndo(); seatIn(h); closeOn(side); showProp(); remember(); kick(); } }, undo, redo, resume, recall, setPose, pose: () => S.pose,
     screenOf: v => { const p = v.clone().project(camera), r = canvas.getBoundingClientRect(); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; } };
 })();
