@@ -12,7 +12,7 @@
 //     prop: { P (Float32Array or [[x,y,z]], the prop's own points), tris (flat corners, 9 a face, same frame),
 //             handle (point indices of its Handle piece) }
 //   measure(body, side, turns, tris) -> { inside, deepest, stretch, over2, turned, byBone }   the hard checks
-// MESHGRIP_BREAK names: squareseat noclear nofit nothumbfit thumbindex edgeroll pistolseat pistolflat nopistolindex shieldacross shieldtilt shieldends bosssolid
+// MESHGRIP_BREAK names: squareseat noclear nofit nothumbfit thumbindex edgeroll pistolseat pistolflat nopistolindex shieldacross shieldtilt shieldends bosssolid axeback indexout
 (function fistCoreSource(root) {
   "use strict";
   const BRK = (typeof process !== "undefined" && process.env && process.env.MESHGRIP_BREAK) || (root && root.MESHGRIP_BREAK) || "";
@@ -31,6 +31,7 @@
     along: 6 / 90.4,     // the handle's middle this far past the knuckles' middle toward the index finger
     press: 2 / 90.4,     // skin may press this deep into the handle (finger pads flatten on a tight grip)
     thumbOut: 9 / 90.4,  // the thumb's tip aims this far out from the middle finger's middle bone, over the fingers
+    even: 24,
     fist: 0.9, cup: 0.3, // the closed fist the hand opens from (hand_model's curl and palm cup)
     // thicker handles (the owner's hammer try 3, approved 17 Dec 17:13 UTC): between the approved sword's handle and a
     // 60 mm one the grip moves, in step with the thickness, toward how measured hands hold a 60 mm bottle (ContactPose,
@@ -137,8 +138,10 @@
     let lo = 1e9, hi = -1e9; for (const i of hIdx) { const t = dot(sub(Pt[i], r.c), d); if (t < lo) lo = t; if (t > hi) hi = t; }
     const hs = new Set(hIdx); let xx = 0, xy = 0, yy = 0; const e1 = nz(perp(Math.abs(d[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], d)), e2 = cross(d, e1);
     Pt.forEach((p, i) => { if (hs.has(i)) return; const q = sub(p, r.c), x = dot(q, e1), y = dot(q, e2); xx += x * x; xy += x * y; yy += y * y; });
-    const ang = 0.5 * Math.atan2(2 * xy, xx - yy), edge = nz(add(sc(e1, Math.cos(ang)), sc(e2, Math.sin(ang))));
-    return { c: r.c, d, lo, hi, edge, thick: r.thick };
+    const ang = 0.5 * Math.atan2(2 * xy, xx - yy); let edge = nz(add(sc(e1, Math.cos(ang)), sc(e2, Math.sin(ang))));
+    // (a head that sticks out to one side, an axe's: that side leads, away from the arm)
+    let ea = 0, eb = 0; Pt.forEach((p, i) => { if (hs.has(i)) return; const t = dot(sub(p, r.c), edge); if (t < ea) ea = t; if (t > eb) eb = t; }); const oneSided = Math.abs(ea + eb) > 0.35 * (eb - ea) && eb - ea > 2 * r.thick; if (oneSided && ea + eb < 0 && BRK !== "axeback") edge = sc(edge, -1);
+    return { c: r.c, d, lo, hi, edge, oneSided, thick: r.thick };
   }
   // the placement: prop frame -> hand. The handle's line along the knuckles' line (index end toward the working end),
   // in the creases; the working end's edges along the forearm; then out along the palm's normal until the open hand's
@@ -186,9 +189,9 @@
 
   // each finger's three joints searched together: the pose whose three bones lie closest to the handle (the first
   // bone counted twice, as the owner's fingers press along their whole length), no skin deeper than the press
-  function fitFinger(h, S, A, f, press) {
+  function fitFinger(h, S, A, f, press, least) {
     const list = h.byG[f] || [], L = HM.LIMITS.finger, sh = HM.DIP_SHARE[f]; let best = null; const seen = new Set();
-    const tryPose = (a, b, dd) => { if (a < 0 || b < 0 || a > L.mcp[1] || b > L.pip[1] || (a >= 20 && (b < 0.8 * a || b > 1.8 * a))) return; const key = a + "," + b + "," + dd; if (seen.has(key)) return; seen.add(key);
+    const tryPose = (a, b, dd) => { if (a < (least || 0) || b < 0 || a > L.mcp[1] || b > L.pip[1] || (a >= 20 && (b < 0.8 * a || b > 1.8 * a))) return; const key = a + "," + b + "," + dd; if (seen.has(key)) return; seen.add(key);
       const c = Math.max(0, Math.min(L.dip[1], sh * b + dd)), Af = Object.assign({}, A); Af[f] = [a, b, c, A[f][3]];
       const { at } = h.skinAt(Af), g = [1e9, 1e9, 1e9];
       for (const q of list) { const p = at(q.v), d = S.dist(p), ins = S.inside(p); if (ins && d > press) return; const gap = ins ? 0 : d; if (gap < g[q.s]) g[q.s] = gap; }
@@ -332,6 +335,9 @@
     const A = shape(fv), gaps = {};
     if (po) A.index = [0, 0, 0, A.index[3]];
     if (BRK !== "nofit") for (const f of FING) if (!po || f !== "index") gaps[f] = fitFinger(h, S, A, f, press);
+    // (even: a finger that lies across the handle but points away from it touches as well as one that wraps; the index
+    // finger then closes with its neighbour, its first joint at most K.even degrees behind the middle finger's)
+    if (opts.even && !po && BRK !== "indexout" && A.middle[0] - A.index[0] > K.even) { const g = fitFinger(h, S, A, "index", press, 4 * Math.ceil((A.middle[0] - K.even) / 4)); if (g) gaps.index = g; }
     // the thumb closes along its own fist shape while clean, then is searched onto the fingers
     let tf = 1; for (let i = 0; i < 60; i++) { const t2 = tf * 1.01, An = Object.assign({}, A, { thumb: HM.anglesFor({ thumb: Object.fromEntries(Object.entries(tc).map(([q, v]) => [q, Math.min(q === "across" ? HM.ACROSS_MAX : 1, v * fv * t2)])) }).thumb }), { at } = h.skinAt(An); if ((h.byG.thumb || []).some(q => S.inside(at(q.v)))) break; tf = t2; A.thumb = An.thumb; if (tf * fv > 1) break; }
     if (pf.shield && pf.shield.centred) { tris = moveTris(pl.M, prop.tris); S = solid(tris, box, true); }
@@ -374,6 +380,6 @@
 
   // the fist is for the new hands: a body with the palm's two bones (MeshTailor's tools/fix_knuckles.js or a current export)
   const ready = (body, side) => !!body && !!body.skel && body.skel.byName.has("ring_metacarpal_" + side) && body.skel.byName.has("pinky_metacarpal_" + side);
-  const api = { hold, measure, ready, K, solid };
+  const api = { hold, measure, ready, K, solid, propFrame };
   if (isNode) module.exports = api; else root.FistCore = api;
 })(typeof self !== "undefined" ? self : this);

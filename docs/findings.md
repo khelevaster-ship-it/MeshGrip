@@ -257,6 +257,11 @@ Also found:
     its back edge sits in the palm: 7.3 mm on average, the thumb forward along the side, still nothing deeper than 2.5 mm.
     Approved by the owner on 21 Dec and in the page since, with a button for each place of the index finger; the hold
     counts only if every finger and the thumb are on the grip and the index finger is where it was asked to be (`fits`).
+    Two hands on a handle (22 Dec): the first fist moves up to the working end, the second goes toward the butt, 17.6 cm
+    apart on a 28 cm grip. The prop's turn is chosen so that its edge lies in the upright plane of the swing (within 8
+    degrees; wrists 19 and 27 degrees). An index finger lying across the handle but pointing away touched it at all three
+    bones and so passed as closed: with `even`, it closes at most 24 degrees behind the middle finger. The butt is kept off
+    the belly by holding a long handle further out. The boy's second hand slides up to 9 cm from the first.
     Shields (21 Dec): the same fist. The palm is cleared of the handle alone (cleared of the plate too, the search pushed the
     handle 2 cm out of the hand). The strap shield is turned the least that keeps its back off the fist and forearm: 12
     degrees on the man, 6 to 8 on the boy; 5.5 cm from the handle's middle to the back is 1.6 mm short for the man. The buckler of note 18

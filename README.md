@@ -6,7 +6,7 @@
 
 > [!NOTE]
 > **Being built, and AI-made.** Claude (Anthropic) writes the code and the checks, with the developer directing and
-> judging the results by eye. This is stage 7 of 9 (plan: docs/plan.md): a prop goes into a hand turned the way that kind of thing is held, the fingers close on it until their skin touches, a pistol and a shield have their own holds, a finger that misses gets a plain message and its own sliders, and the file comes out ready for a game engine. Two-hand grips come next.
+> judging the results by eye. This is stage 8 of 9 (plan: docs/plan.md): a prop goes into a hand turned the way that kind of thing is held, the fingers close on it until their skin touches, a pistol and a shield have their own holds, a finger that misses gets a plain message and its own sliders, and the file comes out ready for a game engine. A spear, a staff, a long sword or an axe can be held in two hands.
 
 ## Start
 
@@ -73,7 +73,7 @@ Now (stages 1 to 7):
   moves only those two sliders. A very thin or very thick handle gets one note saying so. On a thick handle the thumb
   first straightens out of the way, then closes on it.
 
-Coming, in order: two hands (8), the failure sweep and release (9).
+Coming: the failure sweep and release (9).
 
 ## Proof
 
@@ -97,6 +97,8 @@ Every feature has automatic checks, and each check is proven by breaking its fea
 | The page (from disk): the test model, the card, the lit hands, picking up the prop and putting it in a hand, Fist and its undo, the export zip (figure untouched, the prop on a socket lands where it is in the hand), kept in the browser, refusals, the view controls with pin notes on, the phone layout, a zip of pieces (the figure, a Sword with its Handle, a Belt left out), a Sword seated by its grip, an even Club unsure and put right by one click, the hand closing on the Sword; a good grip with no sliders, a short dagger opening only the little finger's row with its message, a finger set by hand kept when the hand closes again, the fingertip drag moving only that finger | `node test/page_checks.js` | 39 pass; 26 breaks each fail |
 | Two hands on a spear or staff: on the man (either hand first) and the boy, on a straight and a bent shaft: the second palm on the shaft, both thumbs laid on it, wrists within 45 degrees, the shaft clear of the body, the Elbow slider moving the elbow alone, a point out of reach sliding in or one hand with a message | `node test/twohand_checks.js` | 37 pass; 7 breaks each fail |
 | Two hands in the page: the button, Elbow, undo, the export (both arms in the clip, `grip_off` on the prop where the second hand is), kept in the browser | `node test/twohand_page_checks.js` | 16 pass; 8 breaks each fail |
+| Two hands on a long sword or an axe: both fists on its own handle, clear of each other, the edge in the plane of the swing, an axe's head forward, wrists within 45 degrees, the butt off the belly, a short handle refused; the man (either hand first) and the boy | `node test/twohandle_checks.js` | 59 pass; 5 breaks each fail |
+| The same in the page: offered only when the handle has room, the hand moving up it and back, Elbow, export, undo, after a reload | `node test/twohandle_page_checks.js` | 11 pass; 4 breaks each fail |
 | The pistol on the new hands: three fingers and the thumb on the grip, the index finger at the trigger or along the frame, both hands | `node test/pistol_checks.js` | 29 pass; 4 breaks each fail |
 | The pistol in the page: held high in the web of the hand, Finger along the frame / Finger at the trigger, undo, coming back after a reload, `index_finger` in grip.json, a hand too small keeps the older grip | `node test/pistol_page_checks.js` | 10 pass; 7 breaks each fail |
 | Shields on the new hands: a strap shield's handle in the fist, its flat back along the forearm; a buckler square to it in front of the fist; the man (both hands) and the boy | `node test/shield_checks.js` | 28 pass; 5 breaks each fail |
@@ -111,7 +113,8 @@ The page checks run in Chromium through Playwright (`npm i playwright`).
 - The figure is one `.glb` with its skin (not `.gltf` with side files, not Draco-packed), because the export copies it through.
 - A finger that misses the prop says so on the card, but the plain-words repair for a miss comes in stage 7.
   The turn of a handle about its own line is not measured yet (the shortest turn is used; docs/findings.md 13).
-  Two hands on one prop (a spear in use) is stage 8; a spear is carried in one hand.
+  Two hands move the arms only: the back, the shoulders' own bones and the legs stay as in the file. A handle needs about
+  20 cm for a man's two hands; a shorter one is held in one hand.
 - On the MakeHuman body the finger skin creases at a full fist (the body's weights; docs/findings.md 9).
 - The game skeleton only. Other skeletons are refused with the repair: put the figure on a MakeHuman body in MeshTailor.
 - A mitten hand is found and named, but not fixed here: that is MeshTailor's job.

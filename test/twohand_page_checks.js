@@ -3,7 +3,7 @@
 // figure's bones are read as the page poses them.   node test/twohand_page_checks.js
 "use strict";
 const fs = require("fs"), os = require("os"), path = require("path"), G = require("../glb_core.js"), { check, done } = require("./check.js");
-const BREAKS = { twopage: "Hold it in two hands does nothing", elbowpage: "the Elbow slider does nothing", undotwo: "two hands cannot be undone", twoexport: "the clip leaves the arms out", cliptwice: "the figure with its prop carries the clip twice", nogripoff: "the prop has no grip_off node", remembertwo: "two hands are not kept in the browser", twosword: "the two-hand button shows for a sword too" };
+const BREAKS = { twopage: "Hold it in two hands does nothing", elbowpage: "the Elbow slider does nothing", undotwo: "two hands cannot be undone", twoexport: "the clip leaves the arms out", cliptwice: "the figure with its prop carries the clip twice", nogripoff: "the prop has no grip_off node", remembertwo: "two hands are not kept in the browser", twosword: "the two-hand button shows for a short sword too" };
 module.exports = { BREAKS };
 if (require.main !== module) return;
 const B = process.env.MESHGRIP_BREAK || "", DIR = path.join(__dirname, "..");
@@ -12,7 +12,7 @@ const EDITS = {
   undotwo: ["app.js", "if (!canTwo() || S.two) return; pushUndo();", "if (!canTwo() || S.two) return;"], twoexport: ["app.js", "const r = S.figure.report, base = S.figure.name.replace(/\\.glb$/i, \"\"), t = allTurns()", "const r = S.figure.report, base = S.figure.name.replace(/\\.glb$/i, \"\"), t = new Map([...allTurns()].filter(([j]) => !/arm/.test(S.figure.report.skel.names[j])))"],
   cliptwice: ["app.js", "GlbCore.parse(await figureWithProp()), {", "GlbCore.parse(await exportBytes()), {"],
   nogripoff: ["glb_core.js", "return BRK === \"nogripoff\" ? []", "return true ? []"], remembertwo: ["app.js", "two: S.two ? { elbow: S.two.asked } : null } : null, pose:", "two: null } : null, pose:"],
-  twosword: ["app.js", "rec && rec.id === \"staff\" && window.ReachCore", "rec && window.ReachCore"],
+  twosword: ["app.js", "(rec.id === \"staff\" || handleRoom())", "true"],
 };
 (async () => {
   const { chromium } = require("playwright"), tmp = fs.mkdtempSync(path.join(os.tmpdir(), "meshgrip-"));
@@ -28,7 +28,7 @@ const EDITS = {
     const look = () => page.evaluate(() => { const S = window.__meshgrip, at = n => { let v = null; S.figure.object.updateMatrixWorld(true); S.figure.object.traverse(o => { if (o.isBone && o.name === n && !v) v = o.matrixWorld.toArray(); }); return v; }; S.prop.object.updateMatrixWorld(true); return { r: at("hand_r"), l: at("hand_l"), elbow: at("lowerarm_l"), elbowR: at("lowerarm_r"), prop: S.prop.object.matrixWorld.toArray(), two: !!S.two, text: document.getElementById("twoStatus").textContent, shown: !document.getElementById("twoHands").hidden, slider: !document.getElementById("elbowRow").hidden }; });
     const pos = m => [m[12], m[13], m[14]], gap = (a, b) => Math.hypot(...pos(a).map((x, i) => x - pos(b)[i])) * 1000, same = (a, b, e) => a.every((x, i) => Math.abs(x - b[i]) < (e || 1e-4));
     await page.setInputFiles("#modelInput", path.join(__dirname, "data", "tobb_palm.glb")); await page.waitForFunction(() => window.__meshgrip.figure && window.__meshgrip.figure.done, null, { timeout: 60000 });
-    await put("test_sword.glb", "r"); check("a sword shows no two-hand button (break twosword)", !(await look()).shown);
+    await put("test_sword.glb", "r"); check("a sword with room for one hand shows no two-hand button (break twosword)", !(await look()).shown);
     await put("test_spear.glb", "r"); const one = await look(); check("a spear in a hand offers Hold it in two hands", one.shown && !one.slider && !one.two);
     const t0 = Date.now(); await page.click("#twoBtn"); await page.waitForFunction(() => window.__meshgrip.two || window.__meshgrip.twoNote, null, { timeout: 90000 }).catch(() => {}); const secs = (Date.now() - t0) / 1000, two = await look();
     check("the button puts both hands on it, in under 60 s, and the card says how far apart (break twopage)", two.two && gap(two.l, one.l) > 100 && two.slider && /^Held in both hands, \d+ cm apart\./.test(two.text) && secs < 60, two.text + " " + secs.toFixed(0) + " s");

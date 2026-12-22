@@ -101,3 +101,14 @@ write("spear", [
   ["Spear", [0.55, 0.42, 0.28, 1], join([cylinder(0.018, 0, 0.5, 24), cylinder(0.018, 0.9, 1.8, 24), box(-0.02, 0.02, 1.8, 2.05, -0.003, 0.003)])],
   ["Handle", [0.36, 0.22, 0.12, 1], cylinder(0.018, 0.5, 0.9, 24)],
 ], "shaft 1.8 m, 3.6 cm thick, a flat head 25 cm long; handle 40 cm round the balance point");
+// A long sword for two hands (about 1.2 m long with a 28 cm grip, as late medieval hand-and-a-half swords at the larger end
+// are): along +y, a grip 3 cm thick, a pommel 4.4 cm across, a cross 22 cm wide, a blade 90 cm long
+write("longsword", [
+  ["Sword", [0.62, 0.64, 0.68, 1], join([box(-0.11, 0.11, 0.28, 0.3, -0.01, 0.01), box(-0.024, 0.024, 0.3, 1.2, -0.003, 0.003), box(-0.022, 0.022, -0.045, 0, -0.022, 0.022)])],
+  ["Handle", [0.36, 0.22, 0.12, 1], cylinder(0.015, 0, 0.28, 24)],
+], "grip 28 cm, 3 cm thick; blade 90 cm");
+// A felling axe for two hands (a 75 cm haft, a common length for one): a round haft 3.4 cm thick along +y, a head at its top
+write("axe", [
+  ["Axe", [0.45, 0.46, 0.5, 1], join([box(-0.04, 0.14, 0.75, 0.85, -0.016, 0.016)])],
+  ["Handle", [0.5, 0.36, 0.22, 1], cylinder(0.017, 0, 0.75, 24)],
+], "haft 75 cm, 3.4 cm thick; head 18 cm across");

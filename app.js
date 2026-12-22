@@ -208,7 +208,7 @@
   // the prop's grip recipe: by its label (the shared labels.js) or the name it came with
   function propRecipe() {
     const p = S.prop, T = window.MeshGripTable; if (!p || !T) return null;
-    const nm = (p.label || p.name.replace(/\.[^.]+$/, "")).replace(/buckler/i, "Shield"), h = window.MeshLabels && MeshLabels.heldByName(nm); // (a buckler is a shield; the shared labels only know "Shield")
+    const nm = (p.label || p.name.replace(/\.[^.]+$/, "")).replace(/buckler/i, "Shield").replace(/(long|great|broad|short|battle|war)(?=sword|axe|hammer)/i, ""), h = window.MeshLabels && MeshLabels.heldByName(nm); // (a buckler is a shield, a longsword a sword, a battleaxe an axe: the shared labels know the plain names)
     return h ? T.recipes.find(r => r.id === h[1] && r.seat) || null : null;
   }
   // the prop's world points, and which of them are its Handle piece
@@ -245,8 +245,15 @@
     const el = r.skel.names.indexOf(side === "r" ? "lowerarm_r" : "lowerarm_l");
     return { wrist: at(rep.hand), elbow: el >= 0 ? at(el) : null, indexTip: rep.tips.index ? rep.tips.index.at : null, middleTip: rep.tips.middle ? rep.tips.middle.at : null, index: at(rep.chains.index[0]), middle: at(rep.chains.middle[0]), pinky: at(rep.chains.pinky[0]), normal: sh.normal, palmSkin: rep.palmSkin, side };
   }
-  /* ---------- two hands on a spear or a staff (reach_core.js) ---------- */
-  const canTwo = () => { const p = S.prop, rec = p && p.seat && propRecipe(), r = S.figure && S.figure.report; return !!(rec && rec.id === "staff" && window.ReachCore && r && r.ok && !S.noTwo && ReachCore.ready(r)); };
+  /* ---------- two hands on a spear or a staff, or on a handle with room for both (reach_core.js) ---------- */
+  const canTwo = () => { const p = S.prop, rec = p && p.seat && propRecipe(), r = S.figure && S.figure.report; return !!(rec && (rec.id === "staff" || rec.id === "sword") && window.ReachCore && r && r.ok && !S.noTwo && ReachCore.ready(r) && (rec.id === "staff" || handleRoom())); };
+  // a long sword, an axe, a long hammer: both hands on its own handle, when that has room for them
+  const onHandle = () => { const rec = propRecipe(); return !!rec && rec.id === "sword"; };
+  function propSolid() { const pp = propPoints(), tris = []; for (const i of pp.faces) tris.push(pp.P[i * 3], pp.P[i * 3 + 1], pp.P[i * 3 + 2]); return { P: pp.P, handle: onHandle() && pp.handle.length >= 8 ? pp.handle : S.prop.handleIdx || (pp.handle.length >= 8 ? pp.handle : null), tris }; }
+  function handleRoom() {
+    const p = S.prop, key = [p.seat.side, p.object.scale.x, p.label, p.clickAt].join("|"), was = p.room; if (was && was.key === key && was.figure === S.figure) return was.ok;
+    let ok = false; try { ok = ReachCore.roomFor(S.figure.report, p.seat.side, propSolid()); } catch (e) { ok = false; } p.room = { key, figure: S.figure, ok }; return ok;
+  }
   const sideTurns = (turns, side) => { const names = S.figure.report.skel.names; return new Map([...turns].filter(([j]) => names[j].endsWith("_" + side))); };
   // the prop drawn where the first hand now is (its place on the hand bone never changes)
   function propToHand(turns) {
@@ -262,15 +269,17 @@
       (t.elbow !== S.two.asked ? " The elbow stops here: further, the wrist would bend too far." : "") : S.twoNote ? S.twoNote.message : "";
   }
   function setTwo(result, asked) {
-    S.two = { result, asked }; for (const s of ["r", "l"]) { const p = result.hold[s].pose; S.pose[s] = { recipe: "staff", turns: sideTurns(result.turns, s), bends: p.bends, stops: p.stops, fit: p.fit, misses: [], repairs: [], notes: [], set: {} }; }
+    S.two = { result, asked }; for (const s of ["r", "l"]) { const p = result.hold[s].pose; S.pose[s] = { recipe: propRecipe().id, turns: sideTurns(result.turns, s), bends: p.bends, stops: p.stops, fit: p.fit, misses: [], repairs: [], notes: [], set: {} }; }
     propToHand(result.turns); applyPose(); drawHands(); showPose(); showTwo(); updateExport(); kick();
   }
   async function holdTwo(asked) {
     if (!canTwo() || S.two) return; pushUndo(); showLoading("The other hand reaches for it… (about 15 seconds)"); await new Promise(res => setTimeout(res, 30));
-    const t0 = performance.now(); propToHand(null); const pp = propPoints(), side = S.prop.seat.side, tris = []; for (const i of pp.faces) tris.push(pp.P[i * 3], pp.P[i * 3 + 1], pp.P[i * 3 + 2]);
-    let r = null; try { r = ReachCore.twoHand(S.figure.report, side, { P: pp.P, handle: S.prop.handleIdx || (pp.handle.length >= 8 ? pp.handle : null), tris }, { elbow: asked || 0 }); } catch (e) { r = { ok: false, message: "The second hand could not be worked out for this prop. Held in one hand." }; }
+    const t0 = performance.now(); propToHand(null); const side = S.prop.seat.side, hilt = onHandle(), fig = S.figure.report;
+    let r = null; try { r = ReachCore.twoHand(fig, side, propSolid(), { elbow: asked || 0, handle: hilt }); } catch (e) { r = { ok: false, message: "The second hand could not be worked out for this prop. Held in one hand." }; }
     // the second point, kept on the prop whether or not the hand gets there
     if (r.grip2) S.prop.grip2 = new THREE.Vector3().fromArray(r.grip2).applyMatrix4(S.prop.object.matrixWorld.clone().invert());
+    // on a handle the first hand moves up it to make room, so the prop's place on the hand bone is a new one
+    if (r.ok && hilt) { const W = HandCore.poseWorlds(fig.skel, PoseCore.turnsArray(fig.skel, r.turns)); S.prop.seat = { side, local: new THREE.Matrix4().fromArray(W[fig.hands[side].hand]).invert().multiply(new THREE.Matrix4().fromArray(r.prop)).multiply(S.prop.object.matrixWorld) }; }
     S.twoMs = performance.now() - t0; hideLoading();
     if (r.ok) setTwo(r, asked || 0); else { S.twoNote = r; showTwo(); }
     remember(); return r;
@@ -278,7 +287,8 @@
   // back to one hand: both arms as they came, the first hand's own grip
   function holdOne() {
     if (!S.two) return; const side = S.prop.seat.side; S.two = null; S.twoNote = null; S.pose = { r: null, l: null }; propToHand(null);
-    if (S.prop.held && S.prop.held.side === side) closeOn(side); else { const h = handPlaces().find(x => x.side === side); if (h) { seatIn(h); closeOn(side); } }
+    if (onHandle()) { const h = handPlaces().find(x => x.side === side); besideFigure(true); seatIn(h, S.prop.clickAt || undefined); closeOn(side); }
+    else if (S.prop.held && S.prop.held.side === side) closeOn(side); else { const h = handPlaces().find(x => x.side === side); if (h) { seatIn(h); closeOn(side); } }
     applyPose(); drawHands(); showPose(); showProp(); remember();
   }
   function dropTwo() { if (!S.two) return; S.two = null; S.pose = { r: null, l: null }; applyPose(); drawHands(); showPose(); }
@@ -516,7 +526,7 @@
   // the second hand's place on the prop, from the grip point (the socket): an empty node there, turned as the second
   // hand's bone is, and in grip.json how far that bone is from it
   function secondPoint(socket) {
-    const p = S.prop; if (!p || !p.seat || !p.grip2 || !canTwo()) return null;
+    const p = S.prop; if (!p || !p.seat || !p.grip2 || !canTwo() || (onHandle() && !S.two)) return null;
     const at = p.grip2.clone().applyMatrix4(p.seat.local).applyMatrix4(socket.clone().invert()), M = new THREE.Matrix4().setPosition(at), r = S.figure.report, off = p.seat.side === "r" ? "l" : "r";
     const j = { node: "grip_off", bone: r.skel.names[r.hands[off].hand], held: !!S.two, location_m: at.toArray().map(x => Math.round(x * 1e6) / 1e6) };
     if (S.two) { const W = HandCore.poseWorlds(r.skel, PoseCore.turnsArray(r.skel, allTurns())), m = s => new THREE.Matrix4().fromArray(W[r.hands[s].hand]), H = m(p.seat.side).multiply(socket).invert().multiply(m(off)), q = new THREE.Quaternion(), b = new THREE.Vector3();

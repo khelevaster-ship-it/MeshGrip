@@ -7,11 +7,12 @@
 //   twoHand(body, mainSide, prop, opts) -> { ok, message, turns (every bone turned, arms and fingers), prop (4x4: where the
 //        prop goes in the world, from where it is), main, off (each hand's fist, wrist bend, forearm turn, elbow), gap,
 //        grip2 (the second point, in the prop's own space), slid (m the second point came nearer), short (m), elbow, state }
-//     prop: as FistCore.hold's; opts: { elbow (degrees from the found place), gap (m, a man's size), holds: { r, l } }
+//     prop: as FistCore.hold's; opts: { handle (true: both hands on the prop's own handle, as a long
+  //        sword or an axe), elbow (degrees from the found place), gap (m, a man's size), holds: { r, l } }
 //   elbowTo(result, degrees) -> the same with the other arm's elbow swung round the line from shoulder to wrist; the
 //        hands, the prop and the first arm do not move, and the swing stops where the wrist would bend too far
 //   offLine(body, result) -> how far the second hand's palm line is off the shaft { mm, degrees }, read from the pose
-// MESHGRIP_BREAK names: reachshort elbowwrist noreachlimit wristfree throughbody sameplace
+// MESHGRIP_BREAK names: reachshort elbowwrist noreachlimit wristfree throughbody sameplace edgelean noroom buttin
 (function reachCoreSource(root) {
   "use strict";
   const BRK = (typeof process !== "undefined" && process.env && process.env.MESHGRIP_BREAK) || (root && root.MESHGRIP_BREAK) || "";
@@ -34,6 +35,10 @@
     wrist: 45,                              // no wrist bends more than this (degrees, the forearm's own turn taken out)
     twist: 90,                              // the forearm turns this far either way
     clear: 0.005,                           // the body's skin stays this far (m) off the shaft
+    // a long sword's or an axe's own handle (opts.handle): both hands on it, the first nearest the working end, the second
+    // near the butt; held ready in front of the body, the blade up and forward
+    guard: { side: 0.02, front: 0.34, height: 0.16, rise: 50, inward: 8 },
+    edge: 0.052, room: 0.10,                // each hand's middle at least this far from the handle's end; and from the other's
     firm: 2, wrap: 0.4,                     // each fist's thumb: laid onto the shaft (fist_core.js), found on the test spear
   };
   const other = s => (s === "r" ? "l" : "r"), SIDE = { r: "right", l: "left" };
@@ -77,8 +82,20 @@
     return { n, deep };
   }
 
+  // a handle's own line (toward the working end), its two ends on it and its thickness (from the prop's Handle piece)
+  function handleSpan(prop) { const f = FC.propFrame(prop); return { c: f.c, d: f.d, lo: f.lo, hi: f.hi, thick: f.thick, edge: f.edge }; }
+  // room for two hands on a handle: the first hand's middle and how far below it the second goes; null when it is too short
+  function roomOf(body, side, span) {
+    const skel = body.skel, hd = n => pos(skel.world[skel.byName.get(n + side)]), k = len(sub(hd("middle_01_"), hd("hand_"))) / 0.0904, lo = span.lo + K.edge * k, hi = span.hi - K.edge * k;
+    if (hi - lo < K.room * k && BRK !== "noroom") return null; const gap = Math.min(K.gap, (hi - lo) / k); return { c: add(span.c, sc(span.d, lo + gap * k)), gap, edge: span.edge };
+  }
+  const roomFor = (body, side, prop) => !!roomOf(body, side, handleSpan(prop));
+
   function twoHand(body, mainSide, prop, opts) {
-    opts = opts || {}; const t0 = Date.now(), F = frameOf(body), offSide = other(mainSide), o = { firm: K.firm, wrap: K.wrap };
+    opts = opts || {}; const t0 = Date.now(), F = frameOf(body), offSide = other(mainSide), o = { firm: K.firm, wrap: K.wrap, even: !!opts.handle };
+    const span = opts.handle ? handleSpan(prop) : null, ends = span && roomOf(body, mainSide, span), low = ends ? K.room : K.gapMin, sg = ends ? -1 : 1;
+    if (span && !ends) return { ok: false, short: 0, hold: {}, message: "The handle is too short for two hands. Held in one hand.", ms: Date.now() - t0 };
+    if (ends) o.at = { c: ends.c, d: span.d, thick: span.thick };
     const h1 = (opts.holds && opts.holds[mainSide]) || FC.hold(body, mainSide, prop, o), hold = { [mainSide]: h1 };
     const k = h1.seat.handLength / 0.0904, b1 = G.invert(h1.M), gm = at(b1, h1.seat.centre), dP = nz(along(b1, h1.seat.dir));
     const ptsOf = []; for (let i = 0; i < prop.P.length; i += prop.P[0].length ? 1 : 3) ptsOf.push(prop.P[0].length ? prop.P[i] : [prop.P[i], prop.P[i + 1], prop.P[i + 2]]);
@@ -88,25 +105,29 @@
       let r = null; if (X.length) { const lo = [0, 1, 2].map(q => Math.min(...X.map(x => x[q]))), hi = [0, 1, 2].map(q => Math.max(...X.map(x => x[q]))), c = sc(add(lo, hi), 0.5); r = { c, r: Math.max(...X.map(x => len(sub(x, c)))) }; } cuts.set(t, r); return r; };
     const here = cut(0), rHere = here ? here.r : h1.thick / 2, fits = gap => [-0.045, 0, 0.045].every(d => { const c = cut((gap + d) * k); return c && c.r > 0.6 * rHere && c.r < 1.25 * rHere; });
     // the second hand's place: the shaft's own middle, line and thickness there (a real shaft is a little bent and uneven)
-    const spot = gap => { if (BRK === "sameplace") return { c: add(gm, sc(dP, gap * k)), d: dP, thick: h1.thick }; const c = cut(gap * k), a = cut((gap - 0.045) * k), b = cut((gap + 0.045) * k); return c && a && b ? { c: c.c, d: nz(sub(b.c, a.c)), thick: 2 * c.r } : { c: add(gm, sc(dP, gap * k)), d: dP, thick: h1.thick }; };
-    const fistAt = gap => FC.hold(body, offSide, prop, BRK === "sameplace" ? o : Object.assign({ at: spot(gap) }, o));
+    const spot = gap => { const s = sg * gap; if (ends || BRK === "sameplace") return { c: add(gm, sc(dP, s * k)), d: dP, thick: h1.thick }; const c = cut(s * k), a = cut((s - 0.045) * k), b = cut((s + 0.045) * k); return c && a && b ? { c: c.c, d: nz(sub(b.c, a.c)), thick: 2 * c.r } : { c: add(gm, sc(dP, s * k)), d: dP, thick: h1.thick }; };
+    const fistAt = gap => FC.hold(body, offSide, prop, BRK === "sameplace" ? Object.assign({}, o, { at: undefined }) : Object.assign({ at: spot(gap) }, o));
     // where the shaft is held: the first hand in front of its hip, the shaft forward, up and inward
-    const rise = K.rise * RAD, inw = K.inward * RAD, out = F.out[mainSide], D = nz(add(add(sc(F.fwd, Math.cos(rise) * Math.cos(inw)), sc(F.up, Math.sin(rise))), sc(out, -Math.cos(rise) * Math.sin(inw))));
-    const rear = add(add(add(F.hp("pelvis"), sc(out, K.side * k)), sc(F.fwd, K.front * k)), sc(F.up, K.height * k)), R0 = vecTo(dP, D);
+    const Q0 = ends ? K.guard : K, rise = Q0.rise * RAD, inw = Q0.inward * RAD, out = F.out[mainSide], D = nz(add(add(sc(F.fwd, Math.cos(rise) * Math.cos(inw)), sc(F.up, Math.sin(rise))), sc(out, -Math.cos(rise) * Math.sin(inw))));
+    // (a handle that reaches far behind the first hand is held further out, so that its butt stays off the belly)
+    const front = Math.max(Q0.front * k, ends && BRK !== "buttin" ? -t0p * Math.cos(rise) * Math.cos(inw) + 0.17 * k : 0);
+    const rear = add(add(add(F.hp("pelvis"), sc(out, Q0.side * k)), sc(F.fwd, front)), sc(F.up, Q0.height * k)), R0 = vecTo(dP, D);
     const place = th => G.mul(trans(rear), G.mul(rotM(D, th * RAD), G.mul(R0, trans(sc(gm, -1)))));
     const offAt = (h, PW, sp, ph) => { const bk = G.invert(h.M), g = at(bk, h.seat.centre), d = nz(along(bk, h.seat.dir)); return G.mul(PW, G.mul(trans(sp.c), G.mul(rotM(sp.d, ph * RAD), G.mul(vecTo(d, sp.d), G.mul(trans(sc(g, -1)), G.mul(bk, F.W[F.J("hand_" + offSide)])))))); };
     const line = { o: rear, d: D, t0: t0p, t1: t1p, r: h1.thick / 2 };
     const TH = [...Array(24).keys()].map(i => i * 15), EL = [-45, -30, -15, 0, 15, 30, 45], cost = a => (BRK === "wristfree" ? -a.wrist : a.wrist) + 1e5 * a.short + 0.1 * Math.abs(a.deg);
     const best = (s, Hw) => { let b = null; for (const deg of EL) { const a = reach(F, s, Hw, deg); a.deg = deg; if (!b || cost(a) < cost(b)) b = a; } return b; };
     // the first hand keeps its own seat on the prop: the prop's turn about its shaft turns that hand with it
-    const mains = TH.map(th => { const PW = place(th), Hw = G.mul(PW, G.mul(b1, F.W[F.J("hand_" + mainSide)])); return Object.assign(best(mainSide, Hw), { PW, Hw, th }); }).filter(a => a.short < 1e-6 && within(a.wrist)).sort((a, b) => cost(a) - cost(b));
-    let want = opts.gap || K.gap; while (want - K.gapStep >= K.gapMin - 1e-9 && !fits(want)) want -= K.gapStep;
+    // (a long sword or an axe: its edge in the upright plane it is swung in counts too, twice as much as the wrists)
+    const flat = nz(cross(D, F.up)), lean = PW => !ends || BRK === "edgelean" ? 0 : Math.asin(Math.min(1, Math.abs(dot(nz(along(PW, ends.edge)), flat)))) / RAD, mcost = a => cost(a) + 2 * a.lean;
+    const mains = (ends ? [...Array(72).keys()].map(i => i * 5) : TH).map(th => { const PW = place(th), Hw = G.mul(PW, G.mul(b1, F.W[F.J("hand_" + mainSide)])); return Object.assign(best(mainSide, Hw), { PW, Hw, th, lean: lean(PW) }); }).filter(a => a.short < 1e-6 && within(a.wrist)).sort((a, b) => mcost(a) - mcost(b));
+    let want = ends ? ends.gap : opts.gap || K.gap; if (!ends) while (want - K.gapStep >= K.gapMin - 1e-9 && !fits(want)) want -= K.gapStep;
     const hs = (opts.holds && opts.holds[offSide]) || (mains.length ? fistAt(want) : null); hold[offSide] = hs; let found = null, least = 1e9, near = null;
-    for (let gap = want; gap >= K.gapMin - 1e-9 && !found && mains.length; gap -= K.gapStep) {
+    for (let gap = want; gap >= low - 1e-9 && !found && mains.length; gap -= K.gapStep) {
       // (the off hand's turn on the shaft is its own, so every turn is tried once, against the best first arm)
       const sp = spot(gap), offs = TH.map(ph => { const Hw = offAt(hs, mains[0].PW, sp, ph); return Object.assign(best(offSide, Hw), { Hw, ph }); }).sort((a, b) => cost(a) - cost(b));
       least = Math.min(least, offs[0].short); const good = offs.filter(a => a.short < 1e-6 && within(a.wrist)); if (!good.length) continue;
-      const pairs = []; for (const m of mains.slice(0, 6)) for (const f of good.slice(0, 6)) for (const de of EL) pairs.push({ m, f, de, c: cost(m) + f.wrist + 0.1 * Math.abs(de) });
+      const pairs = []; for (const m of mains.slice(0, 6)) for (const f of good.slice(0, 6)) for (const de of EL) pairs.push({ m, f, de, c: mcost(m) + f.wrist + 0.1 * Math.abs(de) });
       pairs.sort((a, b) => a.c - b.c); const seen = new Set();
       for (const p of pairs) { // the first pair whose shaft clears the body
         const a = reach(F, offSide, p.m === mains[0] ? p.f.Hw : offAt(hs, p.m.PW, sp, p.f.ph), p.de); a.deg = p.de; const key = [p.m.th, p.f.ph, p.de].join(); if (seen.has(key) || !within(a.wrist) || a.short > 1e-6) continue; seen.add(key);
@@ -122,7 +143,7 @@
       const why = !mains.length ? "The " + SIDE[mainSide] + " arm cannot hold the shaft ready from here." : least > 1e-6 && least < 1e8 ? "The " + SIDE[offSide] + " hand cannot reach the shaft from here (" + cm + " cm short)." : near && near.n ? "The shaft would go through the body." : "The wrists would have to bend too far.";
       return Object.assign(base, { ok: false, short: least < 1e8 ? least : 0, message: why + " Held in one hand. The second grip point is still saved for your game.", ms: Date.now() - t0 }); }
     const r = Object.assign(base, { ok: true, message: "", short: 0, prop: found.m.PW, turns: found.turns, gap: found.gap * k, slid: (want - found.gap) * k, line: { o: rear, d: D }, axis2: nz(along(found.m.PW, found.sp.d)), second: at(found.m.PW, grip2), elbow: 0,
-      main: { side: mainSide, wrist: found.m.wrist, twist: found.m.twist, elbow: found.m.elbow, deg: found.m.deg }, off: { side: offSide, wrist: found.f.wrist, twist: found.f.twist, elbow: found.f.elbow, deg: found.f.deg },
+      main: { side: mainSide, wrist: found.m.wrist, twist: found.m.twist, elbow: found.m.elbow, deg: found.m.deg, lean: found.m.lean }, off: { side: offSide, wrist: found.f.wrist, twist: found.f.twist, elbow: found.f.elbow, deg: found.f.deg },
       state: { F, Hw: found.f.Hw, base: found.turns }, ms: Date.now() - t0 });
     return opts.elbow ? elbowTo(r, opts.elbow) : r;
   }
@@ -143,6 +164,6 @@
   }
   // is there an arm to reach with, and are both hands the new ones
   const ready = body => !!body && !!body.skel && FC.ready(body, "r") && FC.ready(body, "l") && ["upperarm_r", "lowerarm_r", "upperarm_l", "lowerarm_l", "pelvis", "head"].every(n => body.skel.byName.has(n));
-  const api = { twoHand, elbowTo, offLine, ready, K };
+  const api = { twoHand, roomFor, elbowTo, offLine, ready, K };
   if (isNode) module.exports = api; else root.ReachCore = api;
 })(typeof self !== "undefined" ? self : this);
