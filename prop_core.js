@@ -8,7 +8,7 @@
 //   seat(hand, P, handleIdx, recipe, opts)  { M (4x4, column-major, moves the prop's world points), report }
 //     opts: { faces (index triples, to fill long faces in), roll and slide (the automatic repairs), clicked, press (a fist's
 //     handle squeezed this much further into the palm) }
-// MESHGRIP_BREAK names: seataxis seatflip seatdepth guessend alwayssure nosize guardclear shieldcurl pistolroll facefill loosefist edgeroll
+// MESHGRIP_BREAK names: seataxis seatflip seatdepth guessend alwayssure nosize guardclear shieldcurl pistolroll facefill loosefist edgeroll corners
 (function propCoreSource(root) {
   "use strict";
   const BRK = (typeof process !== "undefined" && process.env && process.env.MESHGRIP_BREAK) || (root && root.MESHGRIP_BREAK) || "";
@@ -94,6 +94,24 @@
     const other = pick === ends[0] ? ends[1] : ends[0], differ = Math.abs(ends[0].big - ends[1].big) / Math.max(ends[0].big, ends[1].big, 1e-9);
     const sure = BRK === "alwayssure" || (differ > 0.25 && pick.fit >= 0.6);
     return { idx: stretch(S, pick.at, handLen), sure, why: sure ? "the narrow end that fits a hand" : "both ends look alike (" + Math.round(differ * 100) + "% apart)", at: pick.at, other: other.at };
+  }
+  // points along a prop's faces: a low-poly handle has corners only at its two ends, so neither a guess nor a click finds
+  // any handle between them. T: 9 numbers a face. Returns [face, u, v] a point, the same whatever the prop is turned to
+  // when T is the mesh's own shape (break corners: none)
+  function fill(T) {
+    const out = []; if (BRK === "corners") return out; let far = 0; for (let i = 0; i < T.length; i += 3) far = Math.max(far, Math.hypot(T[i] - T[0], T[i + 1] - T[1], T[i + 2] - T[2])); const step = far / 90 || 1;
+    for (let i = 0; i < T.length && out.length < 30000; i += 9) { const e = (a, b) => Math.hypot(T[i + a] - T[i + b], T[i + a + 1] - T[i + b + 1], T[i + a + 2] - T[i + b + 2]), n = Math.min(60, Math.ceil(Math.max(e(0, 3), e(3, 6), e(6, 0)) / step)); if (n < 2) continue;
+      for (let u = 0; u <= n; u++) for (let v = 0; v <= n - u; v++) if (!((u === 0 || u === n) && (v === 0 || v === n))) out.push([i / 9, u / n, v / n]); }
+    return out;
+  }
+  const filled = (T, F) => { const o = []; for (const [f, u, v] of F) for (let r = 0; r < 3; r++) { const a = T[f * 9 + r]; o.push(a + (T[f * 9 + 3 + r] - a) * u + (T[f * 9 + 6 + r] - a) * v); } return o; };
+  // a guessed handle taken to its whole length: from the hand-wide stretch at the prop's end on until something broader
+  // comes (a guard, a head); with nothing broader within three hands, the stretch stays as it was
+  function wholeHandle(P, g, handLen) {
+    const d = axisOf(P, null).d, S = slices(P, d, 0.01), up = g.other > g.at ? 1 : -1, k0 = Math.max(0, Math.min(S.k - 1, Math.floor((g.at - S.lo) / 0.01))), ref = S.broad[k0]; if (!(ref > 0)) return g.idx;
+    let k = k0; while (k >= 0 && k < S.k && !(S.broad[k] > 1.4 * ref)) { k += up; if (Math.abs(k - k0) * 0.01 > 3 * handLen) return g.idx; } if (k < 0 || k >= S.k) return g.idx;
+    let e = k0; while (e - up >= 0 && e - up < S.k && !(S.broad[e - up] > 1.4 * ref)) e -= up;
+    const a = S.lo + Math.min(k - up, e) * 0.01, b = S.lo + (Math.max(k - up, e) + 1) * 0.01, idx = []; for (let i = 0; i < S.t.length; i++) if (S.t[i] >= a && S.t[i] <= b) idx.push(i); return b - a > 0.5 * handLen && idx.length >= 8 ? idx : g.idx;
   }
   // the one-click repair: the handle is the stretch one hand wide around the clicked point, along the prop's line
   function handleAt(P, point, handLen) { const d = axisOf(P, null).d, S = slices(P, d, 0.01); return stretch(S, dot(point, d), handLen); }
@@ -277,7 +295,7 @@
     return new Float32Array(out);
   }
 
-  const api = { readProp, palmSkinOf, guessHandle, handleAt, seat, palmFrame, axisOf, thickness };
+  const api = { readProp, broadness, palmSkinOf, guessHandle, wholeHandle, fill, filled, handleAt, seat, palmFrame, axisOf, thickness };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (root) root.PropCore = api;
 })(typeof window !== "undefined" ? window : typeof globalThis !== "undefined" ? globalThis : this);

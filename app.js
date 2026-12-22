@@ -79,7 +79,7 @@
     $("modelInfo").textContent = file.name;
     try {
       const gltf = await new Promise((res, rej) => new THREE.GLTFLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "", res, rej));
-      S.figure.object = gltf.scene; root.add(gltf.scene);
+      S.figure.object = gltf.scene; if (report.unit) gltf.scene.scale.multiplyScalar(1 / report.unit); root.add(gltf.scene); // (a figure in other units stands at its true size)
       gltf.scene.traverse(o => { if (o.isMesh) { o.frustumCulled = false; if (o.material) o.material.side = THREE.DoubleSide; } });
       if (report.ok) { // the bones the poses turn, found by name, with their rest turn kept
         const byName = new Map(); gltf.scene.traverse(o => { if (o.isBone && !byName.has(o.name)) byName.set(o.name, o); });
@@ -217,7 +217,10 @@
     g.traverse(o => { if (!o.isMesh) return; const a = o.geometry.attributes.position, ix = o.geometry.index, base = P.length / 3, isH = /handle|hilt|grip|haft/i.test(o.name || (o.parent && o.parent.name) || "");
       for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); if (isH) handle.push(P.length / 3); P.push(v.x, v.y, v.z); }
       const n = ix ? ix.count : a.count; for (let i = 0; i < n; i++) faces.push(base + (ix ? ix.getX(i) : i)); });
-    return { P: new Float32Array(P), handle, faces };
+    // (no Handle piece: points along its faces too, so a guess or a click finds a low-poly handle)
+    const rc = propRecipe(); if (!handle.length && rc && rc.id !== "staff" && window.PropCore) { if (!S.prop.fill) { const T = []; g.traverse(o => { if (!o.isMesh) return; const a = o.geometry.attributes.position, ix = o.geometry.index, n = ix ? ix.count : a.count; for (let i = 0; i < n; i++) { const j = ix ? ix.getX(i) : i; T.push(a.getX(j), a.getY(j), a.getZ(j)); } }); S.prop.fill = PropCore.fill(T); }
+      const W = []; for (const i of faces) W.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); for (const x of PropCore.filled(W, S.prop.fill)) P.push(x); }
+    return { P: new Float32Array(P), handle, faces, full: true };
   }
   // the prop's faces in the world, 9 numbers a face (what the fingers close on)
   function propTris() {
@@ -343,9 +346,9 @@
         S.prop.held = { side: hand.side, pose: fh.pose, misses: [], repairs: [], notes: past > 0.004 ? [{ text: "The handle is " + Math.ceil(past * 1000) + " mm too close to the shield's back for this hand, so the back of the hand goes into it. Move the handle out that far." }] : [], set: {} };
       } else if ((recipe.id === "sword" || recipe.id === "staff") && window.FistCore && !S.noFist && FistCore.ready(S.figure.report, hand.side)) {
         const tris = []; for (const i of pp.faces) tris.push(pp.P[i * 3], pp.P[i * 3 + 1], pp.P[i * 3 + 2]);
-        const fh = FistCore.hold(S.figure.report, hand.side, { P: pp.P, handle: idx, tris });
-        r = { M: fh.M, report: { from: isClick ? "click" : idx ? "piece" : "guess", sure: true, why: "", scale: 1, thick: fh.thick, fist: true } };
-        S.prop.held = { side: hand.side, pose: fh.pose, misses: [], repairs: [], notes: [], set: {} };
+        const fg = FistCore.grip(S.figure.report, hand.side, { P: pp.P, handle: idx, tris, full: pp.full }, recipe, { clicked: isClick });
+        r = { M: fg.M, report: fg.report }; if (fg.handle) S.prop.handleIdx = fg.handle;
+        S.prop.held = { side: hand.side, pose: fg.hold.pose, misses: [], repairs: [], notes: fg.notes, set: {} };
       } else if (recipe.toward && window.GripCore) {
         const tris = []; for (const i of pp.faces) tris.push(pp.P[i * 3], pp.P[i * 3 + 1], pp.P[i * 3 + 2]);
         const set = S.pose && S.pose[hand.side] && S.pose[hand.side].set && Object.keys(S.pose[hand.side].set).length ? S.pose[hand.side].set : undefined;
@@ -423,7 +426,7 @@
     const misses = p.misses || [];
     if (p.fit) {
       const on = PoseCore.FINGERS.filter(f => p.fit.touch[f]).map(f => NAMES[f].toLowerCase());
-      if (!misses.length && !(p.notes || []).length) line += p.stops && p.stops.index === "at the trigger" ? " Held, with the index finger at the trigger." : " Held. All fingers touch.";
+      if (!misses.length && !(p.notes || []).some(n => n.kind !== "body" && n.kind !== "cloth")) line += p.stops && p.stops.index === "at the trigger" ? " Held, with the index finger at the trigger." : on.length >= 4 ? " Held. All fingers touch." : " Held.";
       line += on.length ? " Touching the prop: " + on.join(", ") + "." : " No finger reaches the prop.";
       if ((p.repairs || []).length) line += " " + p.repairs.join(", and ") + ".";
     }
