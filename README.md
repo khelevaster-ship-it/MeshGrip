@@ -59,6 +59,9 @@ Now (stages 1 to 7):
   viewers. Nothing already in the file is rewritten: every accessor keeps its bytes (points, order, eight weights,
   joints, bind matrices, pictures). Unreal does not keep a prop hung on a bone (it makes extra bones), hence the socket.
 
+- **Send to MeshPoses** passes the figure and its prop on, once MeshPoses is public. The next tool opens in its own tab with the work in it. Nothing is uploaded: the file waits in your browser. Opened from disk, **Send to** saves the zip instead, and you drop it on the next tool. The export zip is the same file: it holds what came in
+  from the tools before as it came, and `pipeline.json`, which says what is what.
+
 - **Pistol and shield** (stage 7). A Pistol's grip goes in the palm at the slant (within the range measured hands hold a
   handle) that lets its frame lie along the index finger; the middle, ring and little fingers close round the grip, the
   index finger stays straight and lies along the frame, off the trigger (the gun-safety rule), and the thumb stays high
@@ -86,7 +89,7 @@ Every feature has automatic checks, and each check is proven by breaking its fea
 | The skeleton, the hands, the finger chains, mittens, and every refusal | `node test/skeleton_checks.js` | 24 pass; 3 breaks each fail |
 | Skinning with all eight weights matches an independent reference (numpy, `tools/skin_ref.py`) | `node test/skin_checks.js` | 3 pass; 3 breaks each fail |
 | The bar with the five tools (order, links, this tool's step, one line, phone, no key or mouse taken) | `node test/bar_page_checks.js` | 15 pass; 7 breaks each fail |
-| A zip that has been through the tools (pipeline.json names the figure; its steps ticked and kept; a newer tool's zip refused) | `node test/pipeline_page_checks.js` | 6 pass; 5 breaks each fail |
+| A zip that has been through the tools (pipeline.json names the figure; its steps ticked and kept; a newer tool's zip refused; what other tools put in it sent on as it came, after Continue too) | `node test/pipeline_page_checks.js` | 12 pass; 9 breaks each fail |
 | The files shared with MeshTailor and MeshShears are the same, byte for byte (the shared labels, `labels.js`, among them) | `node test/shared_checks.js` | 3 pass; 1 break fails |
 | A dropped zip sorted by the shared labels: held items each with its Handle, worn pieces left out | `node test/held_checks.js` | 4 pass; 1 break fails |
 | Export: the figure's file copied through, the prop added on the hand bone, unskinned and separate | `node test/export_checks.js` | 27 pass; 6 breaks each fail |

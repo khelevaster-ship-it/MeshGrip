@@ -13,6 +13,7 @@ closes the fingers on it. It is built in stages; the plan is in `docs/plan.md`.
   `MESHGRIP_BREAK` (cores) or the page check copies the page with one edit (`test/page_checks.js`). `node test/prove.js`
   must say "all checks pass and every break is caught".
 - New controls never change an existing one (keys, mouse, touch). The view controls are MeshTailor's.
+- Files and `pipeline.json` parts this tool does not know go through as they came (`S.pack`, `exportFiles`).
 - Shared files (`test/shared_pins.txt`) are changed only in their home repo, synced with `tools/sync_shared.py`, and
   re-pinned in every tool in the same piece of work.
 - `skeleton_names.js`, `grip_table.js` and `test_model/` are generated (`tools/`); don't edit them by hand.
