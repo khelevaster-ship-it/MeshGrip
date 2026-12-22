@@ -81,7 +81,7 @@ function copyPage() {
     const errors = []; page.on("pageerror", e => errors.push(e.message));
     await page.goto(url); await page.evaluate(() => localStorage.setItem("meshgrip:guide", "1"));
     check("the page opens with the drop card", await page.isVisible("#empty h1"), await page.textContent("#empty h1"));
-    await page.click("#emptyTest"); await page.waitForFunction(() => (window.__meshgrip.figure && window.__meshgrip.figure.done) || document.querySelector("#toast:not([hidden])"), null, { timeout: 60000 });
+    await page.click("#emptyTest"); await page.waitForFunction(() => (window.__meshgrip.figure && window.__meshgrip.figure.done && window.__meshgrip.prop) || document.querySelector("#toast:not([hidden])"), null, { timeout: 60000 });
     const v = await page.textContent("#verdict");
     check("Load the test model opens Tobb and the card says: the game skeleton, both hands, 30 finger bones", /The game skeleton: 125 bones, both hands, 30 finger bones\./.test(v), v.slice(0, 80));
     const hands = await page.$$eval(".hand", els => els.map(e => e.textContent));
@@ -297,7 +297,7 @@ function copyPage() {
     // the phone
     const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await phone.goto(url); await phone.evaluate(() => localStorage.removeItem("meshgrip:guide"));
-    await phone.click("#emptyTest"); await phone.waitForFunction(() => window.__meshgrip.figure && window.__meshgrip.figure.done, null, { timeout: 60000 });
+    await phone.click("#emptyTest"); await phone.waitForFunction(() => window.__meshgrip.figure && window.__meshgrip.figure.done && window.__meshgrip.prop, null, { timeout: 60000 });
     const wide = await phone.evaluate(() => Math.max(document.documentElement.scrollWidth, ...[...document.querySelectorAll("#panel, #panel .card, #bar")].map(e => e.getBoundingClientRect().right), window.innerWidth) - 390);
     check("on a phone nothing reaches past the screen's edge (no sideways scrolling)", wide <= 1, Math.round(wide) + " px too wide");
     const g = await phone.$eval("#guide", e => { const r = e.getBoundingClientRect(); return { shown: !e.hidden, fits: r.left >= 0 && r.right <= window.innerWidth + 1 }; });

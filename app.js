@@ -94,7 +94,7 @@
         S.figure.bones = new Map(); report.skel.names.forEach((n, j) => { const b = byName.get(n); if (b) { b.userData.restQ = b.quaternion.clone(); S.figure.bones.set(j, b); } });
       }
     } catch (e) { /* the card still says what is wrong with the file */ }
-    showSteps(report.ok ? stepsOf(report.g) : []); frameFigure(); showReport(); applyPose(); drawHands(); showPose(); if (S.prop) { besideFigure(true); showProp(); }
+    setPack(null); showSteps(report.ok ? stepsOf(report.g) : []); frameFigure(); showReport(); applyPose(); drawHands(); showPose(); if (S.prop) { besideFigure(true); showProp(); }
     $("empty").hidden = true; $("app").classList.remove("nomodel");
     S.figure.done = true; hideLoading(); firstGuide(); kick(800); remember();
     return report;
@@ -583,7 +583,7 @@
   // (the hand shape as a clip), the prop on its own with its origin at the grip, and where to put a socket on the hand
   // bone. The figure with the prop hung on its hand is kept too, for Blender and viewers.
   async function exportFiles() {
-    const r = S.figure.report, base = S.figure.name.replace(/\.glb$/i, ""), t = allTurns(), json = gripJson();
+    const r = S.figure.report, base = baseName(), t = allTurns(), json = gripJson();
     const keys = t.size ? PoseCore.clipKeys(r, t).map(k => ({ node: k.node, rotation: k.rotation })) : [];
     const files = {}; files[base + "_gripped.glb"] = GlbCore.addClip(r.g, { name: "grip", keys, extras: json });
     const p = S.prop;
@@ -608,8 +608,14 @@
     }
     files["grip.json"] = new TextEncoder().encode(JSON.stringify(json, null, 1));
     files["README.txt"] = new TextEncoder().encode(readmeFor(files, json));
-    return { files, json };
+    // what came with the figure goes along as it came, and pipeline.json says what is what; the figure's older copies and an
+    // earlier grip's files are replaced
+    const pack = S.pack || { files: {}, manifest: null }, m = pack.manifest, was = (m && m.grips) || {}, main = base + "_gripped.glb", drop = Object.keys(pack.files).filter(n => (was.files || []).includes(n) || (m && m.figure && n === m.figure.path));
+    const hands = ["r", "l"].filter(s => S.pose[s] || (p && p.seat && (p.seat.side === s || S.two))), out = PipelineCore.write(pack.files, m, { add: files, drop, step: { id: "grip", tool: "MeshGrip", version: String(json.version || 1) }, steps: (S.steps || []).filter(x => x !== "grip"), figure: { path: main, info: { bones: r.skel.names.length } },
+      part: "grips", value: { path: "grip.json", clip: "grip", hands, ...(p && p.seat ? { holds: [{ label: p.label || null, path: json.socket.prop, hand: p.seat.side, two_hands: !!S.two, ...(p.from ? { from: p.from } : {}) }] } : {}), files: Object.keys(files) } });
+    return { files: out.files, json };
   }
+  const baseName = () => S.figure.name.replace(/(_gripped|_with_prop)?\.glb$/i, "");
   function readmeFor(files, json) {
     const names = Object.keys(files), L = ["Made with MeshGrip.", ""];
     for (const n of names) {
@@ -626,12 +632,14 @@
     const url = URL.createObjectURL(new Blob([bytes], { type: /\.zip$/.test(name) ? "application/zip" : "model/gltf-binary" })), a = document.createElement("a");
     a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
+  async function gripZip() { showLoading("Making the file…"); try { await new Promise(r => setTimeout(r, 20)); return { name: baseName() + "_gripped.zip", bytes: fflate.zipSync((await exportFiles()).files, { level: 1 }) }; } finally { hideLoading(); } }
+  Suite.mountSend({ make: gripZip, say: toast, save: download, follow: $("export") });
   $("export").addEventListener("click", async () => {
     if ($("export").disabled) return;
     showLoading("Making the file…");
     try {
       const { files } = await exportFiles();
-      download(fflate.zipSync(files, { level: 6 }), S.figure.name.replace(/\.glb$/i, "") + "_gripped.zip");
+      download(fflate.zipSync(files, { level: 6 }), baseName() + "_gripped.zip");
       const posed = S.pose.r || S.pose.l, seated = S.prop && S.prop.seat;
       toast("Exported a zip: your figure" + (posed ? " with the hand shape as a clip" : "") + (seated ? ", the prop on its own and where to attach it" : "") + ". Its README says what each file is.", 4500);
     }
@@ -644,7 +652,7 @@
   /* ---------- kept in this browser: the figure, the prop and where it is ---------- */
   function idb() { return new Promise((res, rej) => { const q = indexedDB.open("meshgrip", 1); q.onupgradeneeded = () => q.result.createObjectStore("work"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
   // the work as it stands: the files as they came, and what was done with them (kept in the browser, and in a project file)
-  const kept = () => ({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, steps: S.steps, prop: S.prop ? { name: S.prop.name, bytes: S.prop.bytes, handle: S.prop.handleFile || null, label: S.prop.label || null, clickAt: S.prop.clickAt || null, report: S.prop.seatReport ? JSON.parse(JSON.stringify(S.prop.seatReport)) : null, m: S.prop.object.matrix.toArray(), seat: S.prop.seat ? { side: S.prop.seat.side, local: S.prop.seat.local.toArray() } : null, two: S.two ? { elbow: S.two.asked } : null } : null, pose: S.pose ? { r: S.pose.r && S.pose.r.recipe, l: S.pose.l && S.pose.l.recipe } : null, set: { r: S.pose && S.pose.r && S.pose.r.set || null, l: S.pose && S.pose.l && S.pose.l.set || null }, at: Date.now() });
+  const kept = () => ({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, pack: S.pack || null, steps: S.steps, prop: S.prop ? { name: S.prop.name, bytes: S.prop.bytes, handle: S.prop.handleFile || null, label: S.prop.label || null, from: S.prop.from || null, clickAt: S.prop.clickAt || null, report: S.prop.seatReport ? JSON.parse(JSON.stringify(S.prop.seatReport)) : null, m: S.prop.object.matrix.toArray(), seat: S.prop.seat ? { side: S.prop.seat.side, local: S.prop.seat.local.toArray() } : null, two: S.two ? { elbow: S.two.asked } : null } : null, pose: S.pose ? { r: S.pose.r && S.pose.r.recipe, l: S.pose.l && S.pose.l.recipe } : null, set: { r: S.pose && S.pose.r && S.pose.r.set || null, l: S.pose && S.pose.l && S.pose.l.set || null }, at: Date.now() });
   let rememberTimer = 0;
   function remember() {
     if (S.noRemember) return; clearTimeout(rememberTimer);
@@ -663,10 +671,10 @@
   }
   // the work put back as it was, from the browser or from a project file
   async function bringBack(w) {
-    await openFigure(new File([w.figure.bytes], w.figure.name)); if (w.steps) showSteps(w.steps);
+    await openFigure(new File([w.figure.bytes], w.figure.name)); setPack(w.pack || null); if (w.steps) showSteps(w.steps);
     if (w.prop) {
       await openProp(new File([w.prop.bytes], w.prop.name), w.prop.handle ? new File([w.prop.handle.bytes], w.prop.handle.name) : null); S.undo = []; updateUndo();
-      S.prop.label = w.prop.label || undefined; S.prop.clickAt = w.prop.clickAt || null; S.prop.seatReport = w.prop.report || null; S.prop.recipe = w.prop.report && w.prop.report.recipe || undefined; S.prop.indexAt = w.prop.report && w.prop.report.indexAt || undefined;
+      S.prop.label = w.prop.label || undefined; S.prop.from = w.prop.from || undefined; S.prop.clickAt = w.prop.clickAt || null; S.prop.seatReport = w.prop.report || null; S.prop.recipe = w.prop.report && w.prop.report.recipe || undefined; S.prop.indexAt = w.prop.report && w.prop.report.indexAt || undefined;
       new THREE.Matrix4().fromArray(w.prop.m).decompose(S.prop.object.position, S.prop.object.quaternion, S.prop.object.scale); S.prop.object.updateMatrixWorld(true);
       S.prop.seat = w.prop.seat ? { side: w.prop.seat.side, local: new THREE.Matrix4().fromArray(w.prop.seat.local) } : null; showProp(); kick();
     }
@@ -683,13 +691,15 @@
   function projectFile() {
     const w = kept(), files = {}, put = (dir, f) => { if (!f) return null; files[dir + "/" + f.name] = f.bytes; return { name: f.name, file: dir + "/" + f.name }; };
     const doc = Object.assign({ format: "meshgrip-project", version: 1 }, w, { figure: put("figure", w.figure), prop: w.prop ? Object.assign({}, w.prop, { bytes: undefined }, put("prop", w.prop), { handle: put("handle", w.prop.handle) }) : null });
+    if (w.pack) { doc.pack = { manifest: w.pack.manifest, files: Object.keys(w.pack.files) }; for (const n of doc.pack.files) files["others/" + n] = w.pack.files[n]; }   // what other tools put in the zip
     files[PROJECT] = new TextEncoder().encode(JSON.stringify(doc, null, 1)); return fflate.zipSync(files, { level: 1 });
   }
   async function openProject(ent) {
     let d; try { d = JSON.parse(new TextDecoder().decode(ent[PROJECT])); } catch (e) { toast("That project file can't be read. Save it again from MeshGrip.", 5000); return null; }
     if (d.format !== "meshgrip-project" || !(d.version <= 1)) { toast("This project was saved by a newer MeshGrip. Reload the page to get the latest one, then open it again.", 6000); return null; }
     const get = f => f && ent[f.file] ? { name: f.name, bytes: ent[f.file] } : null, fig = get(d.figure); if (!fig) { toast("The figure is missing from that project file. Save it again from MeshGrip.", 5000); return null; }
-    const p = get(d.prop); await bringBack(Object.assign({}, d, { figure: fig, prop: p ? Object.assign({}, d.prop, p, { handle: get(d.prop.handle) }) : null })); remember(); toast("Opened the project.", 2500); return S.figure;
+    const p = get(d.prop), pack = d.pack ? { manifest: d.pack.manifest, files: {} } : null; if (pack) for (const n of d.pack.files) if (ent["others/" + n]) pack.files[n] = ent["others/" + n];
+    await bringBack(Object.assign({}, d, { figure: fig, pack, prop: p ? Object.assign({}, d.prop, p, { handle: get(d.prop.handle) }) : null })); remember(); toast("Opened the project.", 2500); return S.figure;
   }
   $("saveProject").addEventListener("click", () => { closeMenu(); if (!S.figure) { toast("Open a figure first.", 2500); return; } download(projectFile(), S.figure.name.replace(/\.glb$/i, "") + "_project.zip"); });
   $("openProject").addEventListener("click", () => { closeMenu(); $("modelInput").click(); });
@@ -819,18 +829,24 @@
     if (ent[PROJECT]) return openProject(ent);
     const pipe = PipelineCore.read(ent); if (!pipe.ok) { toast(pipe.say, 7000); return null; }
     if (pipe.figure) for (const n of Object.keys(ent)) if (/\.glb$/i.test(n) && n !== pipe.figure && isRigged(ent[n])) delete ent[n];   // pipeline.json says which file is the figure
+    // pipeline.json names what is there to be held; without that, the file names say it
+    const held = pipe.figure && pipe.manifest.props ? (pipe.manifest.props.held || []).map(h => h.path) : null, whole = Object.assign({}, ent), from = {};
+    if (held) for (const n of Object.keys(ent)) if (PROP_EXT.test(n) && n !== pipe.figure && !held.includes(n)) delete ent[n];
+    for (const n in ent) from[n.split("/").pop()] = n;
     const files = {}; for (const n in ent) if (!/\/$/.test(n)) files[n.split("/").pop()] = new File([ent[n]], n.split("/").pop());
     const entries = []; for (const n in files) entries.push({ name: n, figure: /\.glb$/i.test(n) && await hasBones(files[n]) });
     let joins = []; const jn = Object.keys(files).find(n => /\.joins\.json$/i.test(n)); if (jn) { try { joins = JSON.parse(await files[jn].text()).joins || []; } catch (e) {} }
     const r = HeldCore.sortPieces(entries, joins); let done = null;
-    if (r.figure) { done = await openFigure(files[r.figure]); if (pipe.manifest) showSteps((pipe.manifest.steps || []).map(s => s.id)); }
-    const it = r.items[0]; if (it) { await openProp(files[it.name], it.handle ? files[it.handle] : null); S.prop.label = it.label; S.prop.grip = it.grip; }
+    if (r.figure) { done = await openFigure(files[r.figure]); if (pipe.manifest) { delete whole[PipelineCore.FILE]; setPack({ files: whole, manifest: pipe.manifest }); } if (pipe.manifest) showSteps((pipe.manifest.steps || []).map(s => s.id)); }
+    const it = r.items[0]; if (it) { await openProp(files[it.name], it.handle ? files[it.handle] : null); S.prop.label = it.label; S.prop.grip = it.grip; S.prop.from = from[it.name]; remember(); }
     const nm = n => n.replace(/\.[^.]+$/, "").replace(/^.*?_(?=[^_]+$)/, "");
-    toast((it ? "Opened " + it.label + (it.handle ? " with its handle" : "") + "." : "No held item in that zip (a Sword, Cup...: label it in MeshShears).") +
+    toast((it ? "Opened " + it.label + (it.handle ? " with its handle" : "") + "." : held ? "The figure is open. Now open a prop, or shape a hand." : "No held item in that zip (a Sword, Cup...: label it in MeshShears).") +
       (r.items.length > 1 ? " Also held: " + r.items.slice(1).map(x => x.label).join(", ") + " (one at a time for now)." : "") +
       (r.worn.length ? " Left out as worn (fitted in MeshTailor): " + r.worn.map(nm).join(", ") + "." : "") + (r.loose.length ? " A handle with no item: " + r.loose.map(nm).join(", ") + "." : ""), 7000);
     return done || (it && S.prop) || null;
   }
+  // what the open zip holds from the other tools: kept, and sent on
+  function setPack(p) { S.pack = p; const t = p && p.manifest ? PipelineCore.carries(p.manifest) : ""; $("carries").textContent = t ? "This file carries: " + t : ""; $("carries").hidden = !t; }
   function isRigged(bytes) { try { const g = GlbCore.parse(bytes); return !!(g.json.skins && g.json.skins.length); } catch (e) { return false; } }
   async function hasBones(f) { return isRigged(new Uint8Array(await f.arrayBuffer())); }
   // the steps this figure has been through, ticked in the bar at the top (suite.js); a file that doesn't say: Dress, when it wears something
@@ -913,6 +929,7 @@
   /* ---------- start ---------- */
   resize(); placeCamera(); applyTheme(); requestAnimationFrame(frame);
   showProp(); updateUndo(); showPose();
+  Suite.receive(f => openFiles([f]));   // what another tool sent here (Send to)
   window.__meshgripApi = { clickHandle, holdTwo, holdOne, setElbow, projectFile, setByHand, automatic, dragTip, startDrag: (side, f) => { S.dragTip = { side, f }; }, openFigure, openProp, loadTestModel, pinNotes: () => pinNotes, camera, legend: LEGEND, rotateBy, orbit: () => S.orbit, handPlaces, exportBytes, exportFiles, seat: side => { const h = handPlaces().find(x => x.side === side); if (h && S.prop) { pushUndo(); seatIn(h); closeOn(side); showProp(); remember(); kick(); } }, undo, redo, resume, recall, setPose, pose: () => S.pose,
     screenOf: v => { const p = v.clone().project(camera), r = canvas.getBoundingClientRect(); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; } };
 })();
