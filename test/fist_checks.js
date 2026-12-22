@@ -13,6 +13,7 @@ const BREAKS = {
   nofit: "the fingers are not fitted to the handle (they stay in the opened fist)",
   nothumbfit: "the thumb is not searched onto the fingers (it stays where the fist put it)",
   hollow: "the handle stays out in the crook of the fingers: a hollow at the palm and a hole at the web of the thumb",
+  indexhover: "a thick handle sits as deep as a thin one: it holds the index finger off, touching with its side while its pad hovers",
   edgeroll: "the blade is turned a quarter round its handle: its edges do not run along the forearm",
   nogrid: "every ray tests every face of the prop (no grid of faces by where they lie): a big prop takes minutes",
   noblend: "the thumb aims over the middle finger on every handle, however thick (it cannot reach that far round a thick one)",
@@ -41,6 +42,16 @@ function hollowOf(body, side, r) {
   const off = (along, deg) => { const o = add(c, d, along * k / 1000), w = deg * Math.PI / 180, u = add(e1.map(x => x * Math.cos(w)), e2, Math.sin(w)); let b = 9; for (const [p, q, s] of tr) { const a1 = sub(q, p), a2 = sub(s, p), pv = cross(u, a2), det = dot(a1, pv); if (Math.abs(det) < 1e-14) continue; const tv = sub(o, p), x = dot(tv, pv) / det; if (x < 0 || x > 1) continue; const qv = cross(tv, a1), y = dot(u, qv) / det; if (y < 0 || x + y > 1) continue; const t = dot(a2, qv) / det; if (t > rad * 0.3 && t < b) b = t; } return Math.min(0.03, b - rad); };
   const mean = (ts, as) => { let s = 0; for (const t of ts) for (const a of as) s += off(t, a); return s / ts.length / as.length; }; return { palm: mean([-30, -20, -10, 0, 10, 20, 30], [150, 180, 210, 240]), web: mean([10, 20, 30, 40], [180, 210, 240, 270]) };
 }
+// how far a finger's pad (the skin on the palm's side of one bone) is off the handle, on average and at its nearest
+function padOf(body, side, r, f, s) {
+  const m = body.meshes.find(x => /body/i.test(x.name)) || body.meshes[0], skel = body.skel, Q = H.skinPoints(m, skel, H.poseWorlds(skel, P.turnsArray(skel, r.turns))), S = FC.solid(r.tris, null), ch = body.hands[side].chains[f], hd = j => Array.from(skel.world[j].slice(12, 15));
+  const o = hd(ch[s]), u = nz(s < 2 ? sub(hd(ch[s + 1]), o) : sub(o, hd(ch[1]))), out = nz(perp(r.seat.palm, u)), g = [];
+  for (let v = 0; v < m.n; v++) { let bw = 0, b = -1; for (let k = 0; k < m.k; k++) if (m.W[v * m.k + k] > bw) { bw = m.W[v * m.k + k]; b = m.J[v * m.k + k]; } if (b !== ch[s]) continue; const q = perp(sub([m.P[v * 3], m.P[v * 3 + 1], m.P[v * 3 + 2]], o), u); if (dot(q, out) < 0.8 * len(q)) continue; const p = [Q[v * 3], Q[v * 3 + 1], Q[v * 3 + 2]]; g.push(S.inside(p) ? 0 : S.dist(p)); }
+  return { mean: g.reduce((a, b) => a + b, 0) / g.length, least: Math.min(...g), n: g.length };
+}
+function indexOn(name, body, r) { const a = padOf(body, "r", r, "index", 1), b = padOf(body, "r", r, "index", 2);
+  check(name + ": the index finger's pad lies on the handle, not beside it (its middle and end bones within 0.5 mm, 4 mm on average over the pad; break indexhover)", a.n > 2 && b.n > 2 && a.least <= 0.0005 && b.least <= 0.0005 && a.mean <= 0.004 && b.mean <= 0.004, "nearest " + mm(a.least) + " / " + mm(b.least) + ", average " + mm(a.mean) + " / " + mm(b.mean) + " mm");
+  check(name + ": the index finger's first joint is within 24 degrees of the middle finger's", r.angles.middle[0] - r.angles.index[0] <= 24, r.angles.index[0] + " and " + r.angles.middle[0]); }
 // a big prop (a scanned or generated one has tens of thousands of faces): the sword's faces split until it has over
 // 8,000, held as fast as a small one and in the same place
 // (in a process of its own, stopped after a minute: break nogrid would take many)
@@ -94,14 +105,15 @@ function mallet(rad) {
 { const body = H.readBody(F.read(path.join(F.DATA, "tobb_palm.glb")), rules), t0 = Date.now(), r = FC.hold(body, "r", mallet(0.029)), s = (Date.now() - t0) / 1000;
   check("58 mm handle: one hold takes under 20 s", s < 20, s.toFixed(1) + " s");
   const [ik, pk] = r.seat.knuckles, kl = nz(sub(ik, pk)), ang = Math.acos(Math.min(1, Math.abs(dot(nz(r.seat.dir), kl)))) * 180 / Math.PI;
-  check("58 mm handle: it slants 10 to 18 degrees across the palm from the knuckles' line", ang > 10 && ang < 18, ang.toFixed(1) + " deg");
-  check("58 mm handle: the thumb reaches its wrap round the handle (within 20 mm)", r.thumbOff !== null && r.thumbOff < 0.02, r.thumbOff === null ? "no thumb pose" : mm(r.thumbOff) + " mm");
+  check("58 mm handle: it slants 7 to 18 degrees across the palm from the knuckles' line", ang > 7 && ang < 18, ang.toFixed(1) + " deg");
+  check("58 mm handle: the thumb reaches toward its wrap round the handle (within 26 mm), its end bone on it and its middle bone within 6 mm", r.thumbOff !== null && r.thumbOff < 0.026 && r.thumbGaps[1] <= 0.0015 && r.thumbGaps[0] <= 0.006, r.thumbOff === null ? "no thumb pose" : mm(r.thumbOff) + " mm, bones " + r.thumbGaps.map(mm).join(" / "));
   const ms = FC.measure(body, "r", r.turns, r.tris);
   check("58 mm handle: no hand skin deeper than 2.5 mm in the prop", ms.deepest <= 0.0025, ms.inside + " points in, deepest " + mm(ms.deepest) + " mm");
   check("58 mm handle: no hand skin stretched past 2.95 times", ms.stretch <= 2.95, ms.stretch.toFixed(2) + " x");
   check("58 mm handle: at most 8 hand triangles turned over", ms.turned <= 8, ms.turned + "");
   const gaps = Object.entries(r.gaps).map(([f, g]) => f + " " + (g ? g.map(mm).join("/") : "none")).join(", ");
-  check("58 mm handle: every finger's middle and end bones touch it (within 1.5 mm), the first bones within 6 mm", Object.values(r.gaps).every(g => g && g[1] <= 0.0015 && g[2] <= 0.0015 && g[0] <= 0.006), gaps); }
+  check("58 mm handle: every finger's middle and end bones touch it (within 1.5 mm), the first bones within 6 mm", Object.values(r.gaps).every(g => g && g[1] <= 0.0015 && g[2] <= 0.0015 && g[0] <= 0.006), gaps);
+  indexOn("58 mm handle", body, r); }
 { const body = H.readBody(F.read(path.join(F.DATA, "tobb_palm.glb")), rules), r = FC.hold(body, "r", mallet(0.0225));
-  check("45 mm handle: the thumb's two outer bones lie on the handle (within 4 mm), closing the ring round the top", r.thumbGaps[0] <= 0.004 && r.thumbGaps[1] <= 0.004, r.thumbGaps.map(mm).join(" / ") + " mm"); }
+  check("45 mm handle: the thumb's two outer bones lie on the handle (within 4 mm), closing the ring round the top", r.thumbGaps[0] <= 0.004 && r.thumbGaps[1] <= 0.004, r.thumbGaps.map(mm).join(" / ") + " mm"); indexOn("45 mm handle", body, r); }
 done();

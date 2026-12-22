@@ -274,3 +274,12 @@ Also found:
     degrees on the man, 6 to 8 on the boy; 5.5 cm from the handle's middle to the back is 1.6 mm short for the man. The buckler of note 18
     is solved: its boss is an open shell, whose hollow a ray count takes for solid, so pieces with a wide open rim are not
     counted. `tobb_palm.glb`'s arm weights add up to as much as 1.3, so the forearm's points are brought back to their share.
+26. **The index finger on thicker handles** (the owner, 22 Dec: "index finger is off on thicker handles", "it just hovers off the item just a hair"). Sunk as
+    deep into the web of the thumb as a thin handle, a thick one met the side of the index finger's root first: its first joint stopped at
+    16 degrees beside the middle finger's 56 (58 mm handle), and on a swelling mallet handle at 4. The old measure called that "touching", since the
+    finger's side was. Now fingers are judged by their pad (the skin on the palm's side of each bone), and from 32.5 mm of
+    thickness the seat moves, by 45 mm all the way, to a shallower one with no tip into the palm and less slant (10 degrees at 60 mm, was 15).
+    The middle bone's pad is 2 to 3 mm off on average (was 6 to 8), and the first joint is at 40 beside 56. The thumb's tip lies further from its measured
+    wrap (25 mm, was 18) but its middle bone is nearer the handle (5 mm, was 7.5). Handles up to 32.5 mm, the pistol and
+    the shields are held as before. Check: fist_checks, break indexhover. Tried and dropped: judging inside or outside by the solid
+    angle where rays disagree (cracked meshes): the same fingers, five times slower.
