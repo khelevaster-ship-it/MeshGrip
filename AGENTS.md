@@ -17,6 +17,9 @@ closes the fingers on it. It is built in stages; the plan is in `docs/plan.md`.
   re-pinned in every tool in the same piece of work.
 - `skeleton_names.js`, `grip_table.js` and `test_model/` are generated (`tools/`); don't edit them by hand.
 - Every grip number names its source (`grips/reference/`); `table_checks` refuses one without. Never invent a hand shape.
+- The new hands' hold is `fist_core.js`: `grip` readies any prop (guess, size, slide, notes) and calls `hold`; `measure` is
+  the hard check. A change there must leave the approved holds (the test sword, axe, spear, pistol, shields) as they were.
+- `docs/plan.md` section 12 lists every known failure case; `test/sweep_checks.js` owns the ones about props and bodies.
 - Messages to the user name the repair, in plain words, never a rigging panel.
 
 ## Pin notes
