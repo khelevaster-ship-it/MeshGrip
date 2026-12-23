@@ -3,11 +3,12 @@
 //   node test/pipeline_page_checks.js   MESHGRIP_BREAK=<name> edits a copy of the page; each must fail.
 "use strict";
 const fs = require("fs"), path = require("path"), os = require("os"), F = require("./fixtures.js"), P = require("../pipeline_core.js"), G = require("../glb_core.js"), { zipSync } = require("../vendor/fflate.min.js"), { check, done } = require("./check.js");
-const BREAKS = { whichfigure: "the first figure in the zip opens, not the one pipeline.json names", newerok: "a newer tool's zip is opened anyway", steptick: "the bar does not follow the file", stepkeep: "the ticks are not kept in the browser", stepguess: "a dressed figure on its own ticks nothing", carrylost: "what came with the figure is not sent on", carryforget: "Continue forgets what came with the figure", carrystay: "a new figure goes out with the last one's things", oldfigure: "the figure's older copy goes out beside the new one" };
+const BREAKS = { projectpack: "a saved project drops what the other tools put in the file", whichfigure: "the first figure in the zip opens, not the one pipeline.json names", newerok: "a newer tool's zip is opened anyway", steptick: "the bar does not follow the file", stepkeep: "the ticks are not kept in the browser", stepguess: "a dressed figure on its own ticks nothing", carrylost: "what came with the figure is not sent on", carryforget: "Continue forgets what came with the figure", carrystay: "a new figure goes out with the last one's things", oldfigure: "the figure's older copy goes out beside the new one" };
 module.exports = { BREAKS };
 if (require.main !== module) return;
 const B = process.env.MESHGRIP_BREAK || "", DIR = path.join(__dirname, "..");
 const EDITS = {
+  projectpack: ["app.js", "{ figure: fig, pack,", "{ figure: fig,"],
   whichfigure: ["app.js", "if (pipe.figure) for", "if (false) for"], newerok: ["app.js", "if (!pipe.ok) { toast(pipe.say, 7000); return null; }", ""], steptick: ["app.js", "S.steps = list; Suite.setDone(list);", "S.steps = list;"],
   carrylost: ["app.js", "PipelineCore.write(pack.files, m,", "PipelineCore.write({}, null,"], carryforget: ["app.js", "setPack(w.pack || null);", ""], carrystay: ["app.js", "setPack(null); showSteps(report.ok", "showSteps(report.ok"], oldfigure: ["app.js", "|| (m && m.figure && n === m.figure.path)", ""],
   stepkeep: ["app.js", "steps: S.steps, prop:", "prop:"], stepguess: ["app.js", ".size > 1 ? [\"dress\"] : []", ".size > 99 ? [\"dress\"] : []"],
@@ -34,6 +35,8 @@ const EDITS = {
     check("the panel says what the file carries", /^This file carries: figure/.test(await pg.textContent("#carries")), await pg.textContent("#carries"));
     await pg.waitForTimeout(1200); await pg.reload(); await pg.waitForTimeout(500); await pg.evaluate(() => document.getElementById("resume").click()); await ready(); await pg.waitForTimeout(500); check("Continue brings the ticks back with the figure", await ticks() === "cut,dress,pose", await ticks());
     { const z = await next(); check("Continue brings back what came with it too", whole(z), tell(z)); }
+    { const b = await pg.evaluate(() => { const u8 = window.__meshgripApi.projectFile(); let s = ""; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); }), f = path.join(tmp, "work_project.zip"); fs.writeFileSync(f, Buffer.from(b, "base64"));
+      await pg.evaluate(() => { window.__meshgrip.figure.done = false; }); await pg.setInputFiles("#modelInput", f); await ready(); await pg.waitForFunction(() => /Opened the project/.test(document.getElementById("toast").textContent), null, { timeout: 30000 }).catch(() => {}); const z = await next(); check("a saved project brings back what came with it too (break projectpack)", whole(z), tell(z)); }
     await pg.evaluate(() => { window.__meshgrip.figure.done = false; }); await pg.setInputFiles("#modelInput", path.join(tmp, "tobb.glb")); await ready(); check("a dressed figure on its own ticks Dress", await ticks() === "dress", await ticks());
     { const z = await next(); check("... and nothing from the file before goes out with it", !!z.m.figure && !z["paint/colours.bin"] && !z.m.paint, tell(z)); }
     await pg.evaluate(() => { window.__meshgrip.figure.done = false; }); await pg.setInputFiles("#modelInput", plain); await ready(); check("a zip whose pipeline.json names no held item still opens the figure it names, not the first one", await name() === "tobb.glb", await name());

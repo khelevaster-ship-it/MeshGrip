@@ -14,6 +14,7 @@ const BREAKS = {
   nothumbfit: "the thumb is not searched onto the fingers (it stays where the fist put it)",
   hollow: "the handle stays out in the crook of the fingers: a hollow at the palm and a hole at the web of the thumb",
   indexhover: "a thick handle sits as deep as a thin one: it holds the index finger off, touching with its side while its pad hovers",
+  cracks: "three rays decide what is inside a prop: a ray slipping through a crack in a scanned prop calls skin well outside it deep inside",
   edgeroll: "the blade is turned a quarter round its handle: its edges do not run along the forearm",
   nogrid: "every ray tests every face of the prop (no grid of faces by where they lie): a big prop takes minutes",
   noblend: "the thumb aims over the middle finger on every handle, however thick (it cannot reach that far round a thick one)",
@@ -116,4 +117,12 @@ function mallet(rad) {
   indexOn("58 mm handle", body, r); }
 { const body = H.readBody(F.read(path.join(F.DATA, "tobb_palm.glb")), rules), r = FC.hold(body, "r", mallet(0.0225));
   check("45 mm handle: the thumb's two outer bones lie on the handle (within 4 mm), closing the ring round the top", r.thumbGaps[0] <= 0.004 && r.thumbGaps[1] <= 0.004, r.thumbGaps.map(mm).join(" / ") + " mm"); indexOn("45 mm handle", body, r); }
+// a scanned or generated prop: every face cut loose and shrunk a little, so there are cracks all over. Points round and
+// in the 45 mm handle, whose true place is known, are told apart all the same, at any turn
+{ const whole = mallet(0.0225), T = [], turn = (p, a) => { const [c, s] = [Math.cos(a), Math.sin(a)], q = [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]]; return [q[0], q[1] * c - q[2] * s, q[1] * s + q[2] * c]; };
+  for (let i = 0; i < whole.tris.length; i += 9) { const v = [0, 3, 6].map(k => whole.tris.slice(i + k, i + k + 3)), m = [0, 1, 2].map(r => (v[0][r] + v[1][r] + v[2][r]) / 3); for (const p of v) T.push(...p.map((x, r) => m[r] + (x - m[r]) * 0.93)); }
+  let wrong = 0, n = 0, seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const a of [0, 0.4, 1.1]) { const tr = []; for (let i = 0; i < T.length; i += 3) tr.push(...turn(T.slice(i, i + 3), a)); const S = FC.solid(tr, null);
+    for (let i = 0; i < 1500; i++) { const x = -0.14 + 0.2 * rnd(), g = 6.2832 * rnd(), out = rnd() < 0.7, d = out ? 0.0245 + 0.03 * rnd() : 0.02 * rnd(), p = turn([x, d * Math.cos(g), d * Math.sin(g)], a); n++; if (S.inside(p) === out) wrong++; } }
+  check("a prop full of cracks: at most 1 point in 200 round its handle is taken for the wrong side (break cracks)", wrong <= n / 200, wrong + " of " + n); }
 done();

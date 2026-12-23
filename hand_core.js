@@ -157,6 +157,23 @@
     return null;
   }
 
+  // A file's points are kept as they were bound; its joints may since have been scaled (a figure in centimetres) or posed.
+  // Everything after this reads the body as it stands, in metres: when they differ, the points are taken to where the
+  // joints now are, and a figure a hundred times too big or small is read at its true size. Returns { unit (what the
+  // figure's object is divided by), posed, bent (a finger is already bent) } (break rawpoints)
+  function standing(skel, meshes, scale) {
+    const out = { unit: 1, posed: false, bent: false }; if (BRK === "rawpoints") return out;
+    if (scale > 3 || scale < 0.3) out.unit = Math.pow(10, Math.round(Math.log10(scale)));
+    if (out.unit !== 1) { const u = 1 / out.unit, S = [u, 0, 0, 0, 0, u, 0, 0, 0, 0, u, 0, 0, 0, 0, 1]; skel.world = skel.world.map(m => G.mul(S, m)); }
+    const D = skel.world.map((w, i) => G.mul(w, skel.ibm[i])), I = G.identity(), far = (a, b) => { let d = 0; for (let k = 0; k < 16; k++) d = Math.max(d, Math.abs(a[k] - b[k])); return d; };
+    if (D.every(d => far(d, I) < 2e-4)) return out;
+    // the turn between two joints' moves, in degrees
+    const turn = (a, b) => { let t = 0; const la = Math.hypot(a[0], a[1], a[2]), lb = Math.hypot(b[0], b[1], b[2]); for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) t += a[c * 4 + r] * b[c * 4 + r] / la / lb; return Math.acos(Math.max(-1, Math.min(1, (t - 1) / 2))) * 180 / Math.PI; };
+    const main = n => !/^h_/.test(n), root = Math.max(0, skel.parent.findIndex(p => p < 0)); skel.names.forEach((n, i) => { if (main(n) && turn(D[i], D[root]) > 1) out.posed = true; const m = /^(thumb|index|middle|ring|pinky)_0\d_([lr])$/.exec(n); if (m && skel.byName.has("hand_" + m[2]) && turn(D[i], D[skel.byName.get("hand_" + m[2])]) > 5) out.bent = true; });
+    for (const m of meshes) { m.P = skinPoints(m, skel, skel.world); delete m.lead; }
+    skel.ibm = skel.world.map(w => G.invert(w)); skel.bind = skel.world; return out;
+  }
+
   // The whole reading of a body file for the card. rules: skeleton_rules.json (the 121 bones, their parents and kinds).
   // Returns { ok, level: "game" | "main" | null, title, say: [lines], repair, hands: { l, r }, skel, meshes }
   function readBody(bytes, rules) {
@@ -180,17 +197,19 @@
       let q = skel.parent[i], hops = 0; while (q >= 0 && q !== p && hops < 2) { q = skel.parent[q]; hops++; }
       if (q !== p) wrongParent.push(b.name);
     }
-    const all = skel.names.filter(n => want.has(n)).length === bones.length && skel.count === bones.length && !wrongParent.filter(n => BRK !== "chainbyname" || !/^(thumb|index|middle|ring|pinky)/.test(n)).length;
+    const all = skel.names.filter(n => want.has(n)).length === bones.length && !wrongParent.filter(n => BRK !== "chainbyname" || !/^(thumb|index|middle|ring|pinky)/.test(n)).length;
     const uneven = unevenScale(skel);
     if (uneven) return { ok: false, title: "A bone is stretched unevenly", repair: "The bone " + uneven + " is scaled more one way than another, so fingers cannot be turned on it. Export dressed.glb from MeshTailor again (its bones are never scaled).", g, skel };
+    const wide = s => { const a = skel.world[nameOk(skel, "index_01_" + s)], b = skel.world[nameOk(skel, "pinky_01_" + s)]; return a && b ? Math.hypot(a[12] - b[12], a[13] - b[13], a[14] - b[14]) : 0; }, scale = (wide("l") + wide("r")) / 2 / 0.075, stand = standing(skel, meshes, scale);
     const hands = { l: handReport(meshes, skel, "l"), r: handReport(meshes, skel, "r") };
     const chainProblems = hands.l.problems.concat(hands.r.problems).concat(BRK === "chainbyname" ? [] : wrongParent.filter(n => /^(thumb|index|middle|ring|pinky|hand)/.test(n)).map(n => n + " has the wrong parent"));
     if (chainProblems.length) return { ok: false, title: "The finger bones are not in chains", repair: chainProblems[0] + ". Export dressed.glb from MeshTailor again.", g, skel, hands };
     if (!hands.l.skinned && !hands.r.skinned) return { ok: false, title: "The hands have no skin in this file", repair: "In MeshTailor, tick Export includes the body (Display card), then export dressed.glb again.", g, skel, hands };
     const say = [];
-    say.push(all ? "The game skeleton: 121 bones, both hands, 30 finger bones." : "Main bones found (54 of 54); the grip only needs these." + (wrongParent.length ? "" : ""));
-    const scale = ((hands.l.width || 0) + (hands.r.width || 0)) / ((hands.l.width ? 1 : 0) + (hands.r.width ? 1 : 0) || 1) / 0.075;
+    say.push(all ? "The game skeleton: " + skel.count + " bones, both hands, 30 finger bones." : "Main bones found (54 of 54); the grip only needs these." + (wrongParent.length ? "" : ""));
     if (scale > 3 || scale < 0.3) say.push("The file is in other units (about " + (scale > 3 ? Math.round(scale) + " times" : "1/" + Math.round(1 / scale)) + " a metre figure's size). The grip scales with it.");
+    if (stand.bent) say.push("The fingers are already bent in this file, so a grip may look wrong. Export the figure with its hands open.");
+    else if (stand.posed) say.push("This figure is already posed. The hand closes from the pose in the file.");
     for (const s of ["r", "l"]) {
       const h = hands[s];
       if (h.mitten) {
@@ -199,10 +218,10 @@
         say.push(h.message);
       }
     }
-    return { ok: true, level: all ? "game" : "main", title: all ? "The game skeleton" : "Main bones found", say, hands, skel, meshes, g, scale, maxWeights: Math.max(...meshes.map(m => m.k)) };
+    return { ok: true, level: all ? "game" : "main", title: all ? "The game skeleton" : "Main bones found", say, hands, skel, meshes, g, scale, unit: stand.unit, posed: stand.posed, bent: stand.bent, maxWeights: Math.max(...meshes.map(m => m.k)) };
   }
 
-  const api = { FINGERS, FAMILIES, skeletonOf, chainsOf, skinPoints, poseWorlds, leadBones, handReport, readBody, unevenScale };
+  const api = { FINGERS, FAMILIES, skeletonOf, chainsOf, skinPoints, poseWorlds, leadBones, handReport, readBody, standing, unevenScale };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (root) root.HandCore = api;
 })(typeof window !== "undefined" ? window : typeof globalThis !== "undefined" ? globalThis : this);

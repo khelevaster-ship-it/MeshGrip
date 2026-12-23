@@ -9,7 +9,7 @@ if (require.main !== module) return;
 const B = process.env.MESHGRIP_BREAK || "", DIR = path.join(__dirname, "..");
 const EDITS = {
   twopage: ["app.js", "else holdTwo(0); });", "});"], elbowpage: ["app.js", "input\", e => setElbow(+e.target.value));", "input\", e => {});"],
-  undotwo: ["app.js", "if (!canTwo() || S.two) return; pushUndo();", "if (!canTwo() || S.two) return;"], twoexport: ["app.js", "const r = S.figure.report, base = S.figure.name.replace(/\\.glb$/i, \"\"), t = allTurns()", "const r = S.figure.report, base = S.figure.name.replace(/\\.glb$/i, \"\"), t = new Map([...allTurns()].filter(([j]) => !/arm/.test(S.figure.report.skel.names[j])))"],
+  undotwo: ["app.js", "if (!canTwo() || S.two) return; pushUndo();", "if (!canTwo() || S.two) return;"], twoexport: ["app.js", "const r = S.figure.report, base = baseName(), t = allTurns()", "const r = S.figure.report, base = baseName(), t = new Map([...allTurns()].filter(([j]) => !/arm/.test(S.figure.report.skel.names[j])))"],
   cliptwice: ["app.js", "GlbCore.parse(await figureWithProp()), {", "GlbCore.parse(await exportBytes()), {"],
   nogripoff: ["glb_core.js", "return BRK === \"nogripoff\" ? []", "return true ? []"], remembertwo: ["app.js", "two: S.two ? { elbow: S.two.asked } : null } : null, pose:", "two: null } : null, pose:"],
   twosword: ["app.js", "(rec.id === \"staff\" || handleRoom())", "true"],
